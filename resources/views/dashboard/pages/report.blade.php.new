@@ -1,0 +1,742 @@
+@extends('dashboard.layouts.dashboard')
+
+@section('title', 'Gestion des Reports')
+
+@section('content')
+
+@php
+    // Sécurisation des variables
+    $classes = $classes ?? collect();
+    $ecoleChoisie = $ecoleChoisie ?? null;
+
+    // Filtrage selon l'école
+    $classesEcole = $ecoleChoisie
+        ? $classes->filter(fn($classe) => optional($classe->filiere)->ecole_id === $ecoleChoisie->id)
+        : $classes;
+
+    // Grouper par filière
+    $classesGrouped = $classesEcole->groupBy(fn($classe) => optional($classe->filiere)->nom ?? 'Autres');
+@endphp
+
+<div x-data="reportApp({
+    selectedClasseId: '{{ request('classe_id') }}',
+    searchTerm: '{{ request('search') }}'
+})" class="p-6 space-y-6 bg-gray-50 min-h-screen">
+
+    <form id="filterForm" action="{{ url()->current() }}" method="GET" class="hidden">
+        <input type="hidden" name="ecole" value="{{ $ecoleId ?? '' }}">
+        <input type="hidden" name="classe_id" :value="selectedClasseId">
+        <input type="hidden" name="search" :value="searchTerm">
+    </form>
+
+    {{-- HEADER --}}
+    <div class="bg-gradient-to-r from-[#b31c79] via-[#9c1863] to-[#b31c79] rounded-2xl shadow-2xl p-8">
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between space-y-4 md:space-y-0">
+            <div>
+                <h1 class="text-3xl font-bold text-white mb-2">Gestion des Reports</h1>
+                <p class="text-white/90">Report des auditeurs vers de nouvelles classes</p>
+            </div>
+            <div class="flex space-x-3">
+                <button @click="exportExcel()"
+                        class="bg-green-500 hover:bg-green-600 text-white px-5 py-3 rounded-xl flex items-center space-x-2 transition-all hover:scale-[1.02] shadow-lg">
+                    <i class="fas fa-file-excel"></i><span class="font-semibold">Excel</span>
+                </button>
+                <button @click="exportPDF()"
+                        class="bg-red-500 hover:bg-red-600 text-white px-5 py-3 rounded-xl flex items-center space-x-2 transition-all hover:scale-[1.02] shadow-lg">
+                    <i class="fas fa-file-pdf"></i><span class="font-semibold">PDF</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    {{-- CARTE PRINCIPALE --}}
+    <div class="bg-white rounded-2xl shadow-lg overflow-hidden border-t-4 border-[#b31c79]">
+
+        {{-- FILTRES ÉCOLE --}}
+        <div class="px-6 py-4 bg-gray-50 border-b">
+            <div class="flex flex-wrap items-center gap-4">
+                <label class="font-semibold text-gray-700">École :</label>
+                <select x-model="selectedEcole" @change="changeEcole()" 
+                        class="border-gray-300 rounded-lg shadow-sm focus:border-[#b31c79] focus:ring focus:ring-[#b31c79] focus:ring-opacity-50">
+                    <option value="">Toutes les écoles</option>
+                    @foreach($ecoles as $ecole)
+                        <option value="{{ $ecole->id }}" {{ $ecoleId == $ecole->id ? 'selected' : '' }}>
+                            {{ $ecole->abreviation }} - {{ $ecole->nom }}
+                        </option>
+                    @endforeach
+                </select>
+            </div>
+        </div>
+
+        {{-- BARRE RECHERCHE --}}
+        <div class="px-6 py-5 border-b border-gray-200 bg-gradient-to-r from-gray-50 to-white">
+            <div class="relative">
+                <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                    <svg class="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                    </svg>
+                </div>
+                <input type="text"
+                       x-model="searchTerm"
+                       @keydown.enter.prevent="submitFilters()"
+                       placeholder="Rechercher un auditeur par nom, matricule, email..."
+                       class="w-full pl-10 pr-4 py-3 border-2 border-gray-200 rounded-xl focus:outline-none focus:border-[#b31c79] transition">
+            </div>
+        </div>
+
+        {{-- FILTRES CLASSE / PROMOTION --}}
+        <div x-data="{ open: {{ request('classe_id') ? 'true' : 'false' }} }" class="border-b px-6 py-4 bg-gray-50">
+
+            <div class="flex justify-between items-center cursor-pointer" @click="open = !open">
+                <h3 class="text-lg font-bold text-gray-800 flex items-center">
+                    <svg class="w-5 h-5 mr-2 text-[#b31c79]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/>
+                    </svg>
+                    Filtrer par Promotion / Classe
+                </h3>
+                <svg :class="open ? 'rotate-180' : ''" class="w-5 h-5 text-gray-600 transition-transform duration-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
+                </svg>
+            </div>
+
+            <div x-show="open" x-transition class="mt-4">
+                <button @click="selectedClasseId = ''; submitFilters()"
+                        :class="!selectedClasseId ? 'bg-[#b31c79] text-white shadow-lg' : 'bg-gray-200 text-gray-700'"
+                        class="mb-4 px-5 py-3 rounded-xl hover:bg-[#b31c79] hover:text-white transition font-semibold">
+                    <svg class="w-4 h-4 inline mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 10h16M4 14h16M4 18h16"/>
+                    </svg>
+                    Toutes les classes
+                </button>
+
+                @forelse ($classesGrouped as $promo => $promoClasses)
+                    <div class="mt-6 mb-3">
+                        <h4 class="text-gray-700 font-bold text-sm px-3 py-2 border-l-4 border-[#b31c79] bg-gray-100 rounded-r-lg">
+                            {{ $promo }}
+                        </h4>
+                    </div>
+
+                    <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
+                        @foreach ($promoClasses as $classe)
+                            @php $auditeursCount = $classe->auditeurs()->count(); @endphp
+
+                            <button @click="selectedClasseId = '{{ $classe->id }}'; submitFilters()"
+                                    :class="selectedClasseId == '{{ $classe->id }}'
+                                        ? 'border-[#b31c79] bg-purple-50 shadow-lg'
+                                        : 'border-gray-200 bg-white'"
+                                    class="flex items-center justify-between border-2 rounded-xl py-3 px-3 hover:bg-purple-50 hover:shadow-md transition-all duration-200 w-full">
+
+                                <div class="flex items-center">
+                                    <svg class="w-5 h-5 text-[#b31c79] mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"/>
+                                    </svg>
+                                    <span class="font-semibold text-gray-700 text-sm">{{ $classe->nom }}</span>
+                                </div>
+
+                                <span class="bg-[#b31c79] text-white text-xs font-bold px-2 py-1 rounded-full">
+                                    {{ $auditeursCount }}
+                                </span>
+                            </button>
+                        @endforeach
+                    </div>
+                @empty
+                    <p class="text-center text-gray-500 py-4">Aucune classe disponible pour cette école</p>
+                @endforelse
+            </div>
+        </div>
+
+        {{-- COMPTEUR RÉSULTATS FILTRÉS --}}
+        <div id="ajax-counter-container" class="px-6 py-4 bg-purple-50 border-b border-purple-100">
+            <p class="text-sm font-semibold text-gray-700 flex items-center">
+                <svg class="w-5 h-5 mr-2 text-[#b31c79]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/>
+                </svg>
+                Affichage de <strong class="text-[#b31c79] mx-1">{{ $auditeurs->firstItem() ?? 0 }}</strong> 
+                à <strong class="text-[#b31c79] mx-1">{{ $auditeurs->lastItem() ?? 0 }}</strong> 
+                sur <strong class="text-[#b31c79] mx-1">{{ $auditeurs->total() }}</strong> auditeur(s)
+                @if(request('classe_id') || request('search'))
+                    <span class="ml-2 px-3 py-1 bg-[#b31c79] text-white text-xs font-bold rounded-full">
+                        Filtre actif
+                    </span>
+                @endif
+            </p>
+            {{-- DATA SYNC --}}
+            <script id="ajax-auditeurs-data" type="application/json">@json($auditeurs instanceof \Illuminate\Pagination\LengthAwarePaginator ? $auditeurs->items() : $auditeurs)</script>
+        </div>
+
+        {{-- TABLEAU AUDITEURS --}}
+        <div id="ajax-table-container" class="overflow-x-auto">
+            <table class="min-w-full divide-y divide-gray-200 text-sm">
+                <thead class="bg-gray-50">
+                    <tr>
+                        <th class="px-4 py-4 text-left text-xs font-bold text-gray-700 uppercase tracking-wider">ID</th>
+                        
+                        <th class="px-4 py-4 text-left text-xs font-bold text-gray-700 uppercase tracking-wider">Centre</th>
+                        <th class="px-4 py-4 text-left text-xs font-bold text-gray-700 uppercase tracking-wider">Pays</th>
+                        <th class="px-4 py-4 text-left text-xs font-bold text-gray-700 uppercase tracking-wider">Nom</th>
+                        <th class="px-4 py-4 text-left text-xs font-bold text-gray-700 uppercase tracking-wider">Prénoms</th>
+                        <th class="px-4 py-4 text-left text-xs font-bold text-gray-700 uppercase tracking-wider">Téléphone</th>
+                        <th class="px-4 py-4 text-left text-xs font-bold text-gray-700 uppercase tracking-wider">Email</th>
+                        <th class="px-4 py-4 text-left text-xs font-bold text-gray-700 uppercase tracking-wider">Action</th>
+                    </tr>
+                </thead>
+                <tbody class="bg-white divide-y divide-gray-200">
+                    @forelse($auditeurs as $auditeur)
+                        <tr x-show="filterRow([{{ $auditeur->classes->pluck('id')->implode(',') }}])"
+                            class="hover:bg-gray-50 transition">
+                            {{-- MATRICULE CLIQUABLE --}}
+                            <td class="px-4 py-3">
+                                <button @click="openModal({{ json_encode($auditeur) }})"
+                                        class="text-[#b31c79] hover:text-[#9c1863] font-bold hover:underline transition flex items-center">
+                                    {{ $auditeur->Matricule ?? 'N/A' }}
+                                </button>
+                            </td>
+
+                            
+                            <td class="px-4 py-3 text-gray-700">{{ $auditeur->centre ?? 'N/A' }}</td>
+                            <td class="px-4 py-3 text-gray-700">{{ $auditeur->pays_residence ?? 'N/A' }}</td>
+                            <td class="px-4 py-3 font-semibold text-gray-800">{{ $auditeur->nom ?? 'N/A' }}</td>
+                            <td class="px-4 py-3 text-gray-700">{{ $auditeur->prenoms ?? 'N/A' }}</td>
+                            <td class="px-4 py-3 text-gray-700">{{ $auditeur->contact_tel ?? 'N/A' }}</td>
+                            <td class="px-4 py-3 text-gray-700 text-xs">{{ Str::limit($auditeur->mail, 20) ?? 'N/A' }}</td>
+
+                            {{-- STATUT --}}
+                            
+
+                            {{-- ACTION REPORT --}}
+                            <td class="px-4 py-3">
+                                <form action="{{ route('auditeur.Report', ['id' => $auditeur->id_auditeur]) }}"
+                                      method="POST"
+                                      @submit.prevent="submitReport($event, {{ json_encode($auditeur) }})">
+                                    @csrf
+
+                                    <div class="flex flex-col gap-2">
+                                        <select name="classe_id"
+                                                required
+                                                class="border border-gray-300 rounded px-2 py-1 text-xs focus:ring focus:ring-blue-200 w-full">
+                                            <option value="">Choisir...</option>
+                                            @foreach ($classesEcole as $classe)
+                                                <option value="{{ $classe->id }}">
+                                                    {{ $classe->nom }}
+                                                </option>
+                                            @endforeach
+                                        </select>
+
+                                        <button type="submit"
+                                                :disabled="isSubmitting"
+                                                :class="isSubmitting ? 'opacity-70 cursor-not-allowed' : 'hover:bg-green-700'"
+                                                class="bg-green-600 text-white px-3 py-1 rounded text-xs font-semibold transition flex items-center justify-center gap-1">
+                                            <i class="fas" :class="isSubmitting ? 'fa-spinner fa-spin' : 'fa-calendar-alt'"></i>
+                                            <span x-text="isSubmitting ? 'Traitement...' : 'Reporter'"></span>
+                                        </button>
+                                    </div>
+                                </form>
+                            </td>
+                        </tr>
+                    @empty
+                        <tr>
+                            <td colspan="10" class="px-6 py-16 text-center">
+                                <svg class="w-20 h-20 mx-auto text-gray-300 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+                                </svg>
+                                <p class="text-xl font-bold text-gray-600 mb-2">Aucun auditeur trouvé</p>
+                                <p class="text-sm text-gray-500">Essayez de modifier vos critères de recherche ou de filtrage</p>
+                            </td>
+                        </tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+
+        {{-- PAGINATION --}}
+        <div id="ajax-pagination-container">
+            @if(!request('classe_id'))
+                <div class="px-6 py-4 bg-white border-t border-gray-200">
+                    {{ $auditeurs->links() }}
+                </div>
+            @endif
+        </div>
+    </div>
+
+    {{-- MODAL DÉTAILS AUDITEUR --}}
+    <div x-show="showModal"
+         x-transition.opacity
+         @click.self="closeModal"
+         class="fixed inset-0 bg-black bg-opacity-60 z-50 flex items-center justify-center p-4"
+         style="display: none;">
+
+        <div @click.stop class="bg-white rounded-xl shadow-2xl w-full max-w-3xl max-h-[90vh] overflow-hidden flex flex-col">
+
+            {{-- HEADER MODAL --}}
+            <div class="bg-gradient-to-r from-indigo-600 to-indigo-700 px-6 py-4 flex justify-between items-center">
+                <div>
+                    <h2 class="text-xl font-bold text-white">
+                        <i class="fas fa-user-graduate mr-2"></i>Informations de l'Auditeur
+                    </h2>
+                    <p class="text-indigo-100 text-sm mt-1">
+                        Matricule: <span x-text="selectedAuditeur.Matricule" class="font-semibold"></span>
+                    </p>
+                </div>
+                <button @click="closeModal" class="text-white hover:text-gray-200 text-2xl font-bold transition">
+                    &times;
+                </button>
+            </div>
+
+            {{-- CORPS MODAL --}}
+            <div class="flex-1 overflow-y-auto p-6">
+
+                {{-- INFORMATIONS PERSONNELLES --}}
+                <div class="mb-6">
+                    <h3 class="text-lg font-semibold text-gray-800 mb-4 flex items-center border-b pb-2">
+                        <i class="fas fa-id-card mr-2 text-indigo-600"></i>
+                        Informations Personnelles
+                    </h3>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div class="bg-gray-50 p-4 rounded-lg">
+                            <label class="text-xs font-semibold text-gray-600 uppercase">Nom</label>
+                            <p class="text-lg font-bold text-gray-900 mt-1" x-text="selectedAuditeur.nom || 'N/A'"></p>
+                        </div>
+
+                        <div class="bg-gray-50 p-4 rounded-lg">
+                            <label class="text-xs font-semibold text-gray-600 uppercase">Prénoms</label>
+                            <p class="text-lg font-bold text-gray-900 mt-1" x-text="selectedAuditeur.prenoms || 'N/A'"></p>
+                        </div>
+
+                        <div class="bg-gray-50 p-4 rounded-lg">
+                            <label class="text-xs font-semibold text-gray-600 uppercase">Matricule</label>
+                            <p class="text-lg font-bold text-indigo-700 mt-1" x-text="selectedAuditeur.Matricule"></p>
+                        </div>
+
+                        <div class="bg-gray-50 p-4 rounded-lg">
+                            <label class="text-xs font-semibold text-gray-600 uppercase">Centre</label>
+                            <p class="text-lg font-semibold text-gray-900 mt-1" x-text="selectedAuditeur.centre || 'N/A'"></p>
+                        </div>
+
+                        <div class="bg-gray-50 p-4 rounded-lg">
+                            <label class="text-xs font-semibold text-gray-600 uppercase">Pays de résidence</label>
+                            <p class="text-lg font-semibold text-gray-900 mt-1" x-text="selectedAuditeur.pays_residence || 'N/A'"></p>
+                        </div>
+
+                        
+                    </div>
+                </div>
+
+                {{-- COORDONNÉES --}}
+                <div class="mb-6">
+                    <h3 class="text-lg font-semibold text-gray-800 mb-4 flex items-center border-b pb-2">
+                        <i class="fas fa-address-book mr-2 text-indigo-600"></i>
+                        Coordonnées
+                    </h3>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div class="bg-gray-50 p-4 rounded-lg flex items-center">
+                            <i class="fas fa-phone text-green-600 text-2xl mr-4"></i>
+                            <div>
+                                <label class="text-xs font-semibold text-gray-600 uppercase">Téléphone</label>
+                                <p class="text-lg font-semibold text-gray-900" x-text="selectedAuditeur.contact_tel || 'Non renseigné'"></p>
+                            </div>
+                        </div>
+
+                        <div class="bg-gray-50 p-4 rounded-lg flex items-center">
+                            <i class="fas fa-envelope text-blue-600 text-2xl mr-4"></i>
+                            <div class="flex-1 overflow-hidden">
+                                <label class="text-xs font-semibold text-gray-600 uppercase">Email</label>
+                                <p class="text-sm font-semibold text-gray-900 truncate" x-text="selectedAuditeur.mail || 'Non renseigné'"></p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                {{-- MOT DE PASSE --}}
+                <div class="mb-6">
+                    <h3 class="text-lg font-semibold text-gray-800 mb-4 flex items-center border-b pb-2">
+                        <i class="fas fa-key mr-2 text-indigo-600"></i>
+                        Accès
+                    </h3>
+
+                    <div class="bg-gray-50 p-4 rounded-lg">
+                        <div class="flex items-center justify-between">
+                            <div>
+                                <label class="text-xs font-semibold text-gray-600 uppercase">Mot de passe</label>
+                                <p class="text-lg font-semibold text-gray-900 font-mono" x-text="selectedAuditeur.mot_de_passe || 'Non défini'"></p>
+                            </div>
+                            <button @click="copyToClipboard(selectedAuditeur.mot_de_passe)"
+                                    class="bg-gray-200 hover:bg-gray-300 text-gray-800 px-3 py-1 rounded text-sm flex items-center gap-1">
+                                <i class="fas fa-copy"></i> Copier
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            {{-- FOOTER --}}
+            <div class="px-6 py-4 bg-gray-50 border-t flex justify-end">
+                <button @click="closeModal"
+                        class="bg-gray-500 hover:bg-gray-600 text-white px-6 py-2 rounded font-semibold transition">
+                    <i class="fas fa-times mr-2"></i>Fermer
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{{-- SCRIPTS EXTERNES POUR EXPORT --}}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.28/jspdf.plugin.autotable.min.js"></script>
+
+<script>
+function reportApp(config) {
+    return {
+        /* -------------------- DONNÉES -------------------- */
+        selectedClasseId: config?.selectedClasseId || '',
+        searchTerm: config?.searchTerm || '',
+        selectedEcole: '{{ $ecoleId ?? '' }}',
+        auditeurs: @json($auditeurs instanceof \Illuminate\Pagination\LengthAwarePaginator ? $auditeurs->items() : $auditeurs),
+        currentPage: 1,
+        perPage: 25,
+        isSubmitting: false,
+
+        /* -------------------- MODAL AUDITEUR -------------------- */
+        showModal: false,
+        selectedAuditeur: {},
+
+        filterRow(classes) {
+            // Si aucune classe n'est sélectionnée, afficher tous les auditeurs
+            if (!this.selectedClasseId) return true;
+            // Sinon, vérifier si l'auditeur appartient à la classe sélectionnée
+            return classes.includes(Number(this.selectedClasseId));
+        },
+
+        /* -------------------- CHANGEMENT ÉCOLE -------------------- */
+        changeEcole() {
+            const url = new URL(window.location.href);
+            url.searchParams.set('ecole', this.selectedEcole);
+            url.searchParams.set('classe_id', '');
+            window.location.href = url.toString();
+        },
+
+        /* -------------------- FILTRAGE -------------------- */
+        submitFilters() {
+            const url = new URL(window.location.href);
+            url.searchParams.set('classe_id', this.selectedClasseId);
+            url.searchParams.set('search', this.searchTerm);
+            url.searchParams.set('ecole', this.selectedEcole);
+            
+            // Update URL without reload
+            window.history.pushState({}, '', url);
+
+            fetch(url.href, {
+                headers: { 
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'Accept': 'application/json'
+                }
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.html) {
+                    // Update counter
+                    if (data.html.counter) {
+                        document.getElementById('ajax-counter-container').innerHTML = data.html.counter;
+                    }
+                    
+                    // Update table
+                    if (data.html.table) {
+                        document.getElementById('ajax-table-container').innerHTML = data.html.table;
+                    }
+                    
+                    // Update pagination
+                    if (data.html.pagination) {
+                        document.getElementById('ajax-pagination-container').innerHTML = data.html.pagination;
+                    }
+                    
+                    // Update auditeurs data from the counter script
+                    const newData = document.getElementById('ajax-auditeurs-data');
+                    if (newData) {
+                        this.auditeurs = JSON.parse(newData.textContent);
+                    }
+                }
+            })
+            .catch(error => {
+                console.error('Erreur:', error);
+            });
+        },
+
+        get filteredAuditeurs() {
+            let list = this.auditeurs;
+
+            // Filtre par classe
+            if (this.selectedClasseId) {
+                list = list.filter(a =>
+                    Array.isArray(a.classes) &&
+                    a.classes.some(c => c.id == this.selectedClasseId)
+                );
+            }
+
+            // Filtre par recherche
+            if (this.searchTerm) {
+                const term = this.searchTerm.toLowerCase();
+                list = list.filter(a =>
+                    (a.nom && a.nom.toLowerCase().includes(term)) ||
+                    (a.prenoms && a.prenoms.toLowerCase().includes(term)) ||
+                    (a.Matricule && a.Matricule.toLowerCase().includes(term)) ||
+                    (a.mail && a.mail.toLowerCase().includes(term)) ||
+                    (a.contact_tel && a.contact_tel.includes(term)) ||
+                    (a.centre && a.centre.toLowerCase().includes(term)) ||
+                    (a.pays_residence && a.pays_residence.toLowerCase().includes(term))
+                );
+            }
+
+            return list;
+        },
+
+        /* -------------------- PAGINATION -------------------- */
+        get paginatedAuditeurs() {
+            const start = (this.currentPage - 1) * this.perPage;
+            const end = start + this.perPage;
+            return this.filteredAuditeurs.slice(start, end);
+        },
+
+        get totalPages() {
+            return Math.ceil(this.filteredAuditeurs.length / this.perPage);
+        },
+
+        get visiblePages() {
+            const pages = [];
+            const total = this.totalPages;
+            let start = Math.max(1, this.currentPage - 2);
+            let end = Math.min(total, start + 4);
+
+            if (end - start < 4) {
+                start = Math.max(1, end - 4);
+            }
+
+            for (let i = start; i <= end; i++) {
+                pages.push(i);
+            }
+
+            return pages;
+        },
+
+        get paginationInfo() {
+            const total = this.filteredAuditeurs.length;
+            const start = (this.currentPage - 1) * this.perPage + 1;
+            const end = Math.min(this.currentPage * this.perPage, total);
+            return `Affichage de ${start} à ${end} sur ${total} auditeur(s)`;
+        },
+
+        goToPage(page) {
+            if (page >= 1 && page <= this.totalPages) {
+                this.currentPage = page;
+            }
+        },
+
+        previousPage() {
+            if (this.currentPage > 1) {
+                this.currentPage--;
+            }
+        },
+
+        nextPage() {
+            if (this.currentPage < this.totalPages) {
+                this.currentPage++;
+            }
+        },
+
+        updatePagination() {
+            this.currentPage = 1;
+        },
+
+        /* -------------------- MODALS -------------------- */
+        openModal(auditeur) {
+            this.selectedAuditeur = auditeur;
+            this.showModal = true;
+        },
+
+        closeModal() {
+            this.showModal = false;
+            this.selectedAuditeur = {};
+        },
+
+        copyToClipboard(text) {
+            if (!text) return;
+
+            navigator.clipboard.writeText(text).then(() => {
+                alert('Mot de passe copié dans le presse-papier');
+            }).catch(err => {
+                console.error('Erreur de copie:', err);
+            });
+        },
+
+        /* -------------------- REPORT -------------------- */
+        async submitReport(event, auditeur) {
+            if (this.isSubmitting) return;
+
+            const form = event.target;
+            const formData = new FormData(form);
+
+            // Vérification des données
+            if (!formData.get('classe_id')) {
+                alert('Veuillez sélectionner une classe');
+                return;
+            }
+
+            if (!confirm(`Êtes-vous sûr de vouloir reporter l'auditeur ${auditeur.Matricule} ?`)) {
+                return;
+            }
+
+            this.isSubmitting = true;
+
+            try {
+                const response = await fetch(form.action, {
+                    method: 'POST',
+                    headers: {
+                        'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '{{ csrf_token() }}',
+                        'Accept': 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest'
+                    },
+                    body: formData
+                });
+
+                const result = await response.json();
+
+                if (response.ok && result.success) {
+                    alert(result.message || 'Report effectué avec succès !');
+                    // Recharger les données
+                    window.location.reload();
+                } else {
+                    alert(result.message || 'Une erreur est survenue lors du report');
+                }
+            } catch (error) {
+                console.error('Erreur détaillée:', error);
+                alert('Erreur de connexion au serveur. Vérifiez votre connexion et réessayez.');
+            } finally {
+                this.isSubmitting = false;
+            }
+        },
+
+        /* -------------------- EXPORT EXCEL -------------------- */
+        exportExcel() {
+            const wb = XLSX.utils.book_new();
+            const ws_data = [
+                ["Matricule", "Mot de passe", "Centre", "Pays", "Nom", "Prénoms", "Téléphone", "Email", "Statut"]
+            ];
+
+            this.filteredAuditeurs.forEach(a => {
+                ws_data.push([
+                    a.Matricule ?? '',
+                    a.mot_de_passe ?? '',
+                    a.centre ?? '',
+                    a.pays_residence ?? '',
+                    a.nom ?? '',
+                    a.prenoms ?? '',
+                    a.contact_tel ?? '',
+                    a.mail ?? '',
+                    a.statut ?? 'Nouveau'
+                ]);
+            });
+
+            const ws = XLSX.utils.aoa_to_sheet(ws_data);
+
+            // Style des colonnes
+            ws['!cols'] = [
+                { wch: 12 }, { wch: 15 }, { wch: 15 }, { wch: 15 },
+                { wch: 15 }, { wch: 15 }, { wch: 15 }, { wch: 25 },
+                { wch: 12 }
+            ];
+
+            XLSX.utils.book_append_sheet(wb, ws, "Auditeurs Report");
+            XLSX.writeFile(wb, `Report_Auditeurs_${new Date().toLocaleDateString('fr-FR')}.xlsx`);
+        },
+
+        /* -------------------- EXPORT PDF -------------------- */
+        exportPDF() {
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF('l', 'mm', 'a4');
+
+            // Titre principal
+            doc.setFontSize(18);
+            doc.setTextColor(41, 128, 185);
+            doc.text("Liste des Auditeurs en Report", doc.internal.pageSize.getWidth() / 2, 15, { align: "center" });
+
+            // Informations d'export
+            doc.setFontSize(10);
+            doc.setTextColor(100);
+            doc.text(`Exporté le: ${new Date().toLocaleDateString('fr-FR')} à ${new Date().toLocaleTimeString('fr-FR')}`, 14, 25);
+            doc.text(`Nombre d'auditeurs: ${this.filteredAuditeurs.length}`, 14, 30);
+
+            // Colonnes du tableau
+            const columns = ["Matricule", "Centre", "Pays", "Nom", "Prénoms", "Téléphone", "Email", "Statut"];
+
+            // Préparation des données
+            const rows = this.filteredAuditeurs.map(a => [
+                a.Matricule ?? 'N/A',
+                a.centre ?? 'N/A',
+                a.pays_residence ?? 'N/A',
+                a.nom ?? 'N/A',
+                a.prenoms ?? 'N/A',
+                a.contact_tel ?? 'N/A',
+                a.mail ?? 'N/A',
+                a.statut ?? 'Nouveau'
+            ]);
+
+            // Génération du tableau avec autoTable
+            doc.autoTable({
+                head: [columns],
+                body: rows,
+                startY: 35,
+                styles: {
+                    fontSize: 8,
+                    cellPadding: 2,
+                    halign: 'left',
+                    valign: 'middle',
+                    overflow: 'linebreak',
+                    lineColor: [200, 200, 200],
+                    lineWidth: 0.1
+                },
+                headStyles: {
+                    fillColor: [41, 128, 185],
+                    textColor: 255,
+                    fontStyle: 'bold',
+                    halign: 'center',
+                    fontSize: 9
+                },
+                alternateRowStyles: {
+                    fillColor: [240, 248, 255]
+                },
+                columnStyles: {
+                    0: { cellWidth: 20 },   // Matricule
+                    1: { cellWidth: 20 },   // Centre
+                    2: { cellWidth: 20 },   // Pays
+                    3: { cellWidth: 20 },   // Nom
+                    4: { cellWidth: 20 },   // Prénoms
+                    5: { cellWidth: 20 },   // Téléphone
+                    6: { cellWidth: 35 },   // Email
+                    7: { cellWidth: 15 }    // Statut
+                },
+                margin: { top: 35, left: 14, right: 14 }
+            });
+
+            // Numérotation des pages
+            const pageCount = doc.internal.getNumberOfPages();
+            for (let i = 1; i <= pageCount; i++) {
+                doc.setPage(i);
+                doc.setFontSize(8);
+                doc.setTextColor(150);
+                doc.text(
+                    `Page ${i} / ${pageCount}`,
+                    doc.internal.pageSize.getWidth() - 20,
+                    doc.internal.pageSize.getHeight() - 10,
+                    { align: "right" }
+                );
+            }
+
+            // Téléchargement du fichier
+            const fileName = `Report_Auditeurs_${new Date().toLocaleDateString('fr-FR').replace(/\//g, '-')}.pdf`;
+            doc.save(fileName);
+        }
+    }
+}
+</script>
+@endsection
