@@ -6703,16 +6703,16 @@ public function specialite(Request $request)
         $ecoleChoisie = $ecoleId ? Ecole::find($ecoleId) : null;
 
         // ============================================================
-        // REQUÊTE : UNIQUEMENT LES AUDITEURS ÉLIGIBLES
-        // Conditions : Etat = 0 ET eligible = 1
+        // REQUÊTE : AUDITEURS
+        // Conditions : Etat = 0 (sans condition d'éligibilité)
         // ============================================================
         $query = Auditeur::with([
                 'classes.filiere.ecole',
                 'classes.promotion'
             ])
             ->whereHas('echeanciers', function ($q) {
-                $q->where('Etat', 0)
-                  ->where('eligible', 1);
+                $q->where('Etat', 0);
+                // Condition d'éligibilité supprimée
             })
             ->whereHas('classes.filiere', function ($q) {
                 $q->where('niveau', 'Master');
@@ -6749,7 +6749,7 @@ public function specialite(Request $request)
         $perPage = $classeId ? 10000 : 50;
         $auditeurs = $query->distinct()->orderBy('nom')->paginate($perPage)->withQueryString();
 
-        // Classes Master
+        // ── Classes Master ──────────────────────────────────────────────────
         $classes = Classe::with(['filiere.ecole', 'promotion'])
             ->whereHas('filiere', function ($q) {
                 $q->where('niveau', 'Master');
@@ -6757,11 +6757,12 @@ public function specialite(Request $request)
             ->orderBy('nom')
             ->get();
 
-        // Comptage des éligibles par classe
+        // ── Comptage des auditeurs par classe (sans condition d'éligibilité) ──
         foreach ($classes as $classe) {
             $classe->auditeurs_en_specialite = $classe->auditeurs()
                 ->whereHas('echeanciers', function ($q) {
-                    $q->where('Etat', 0)->where('eligible', 1);
+                    $q->where('Etat', 0);
+                    // Condition d'éligibilité supprimée
                 })
                 ->whereHas('classes.filiere', function ($q) {
                     $q->where('niveau', 'Master');
@@ -6769,17 +6770,7 @@ public function specialite(Request $request)
                 ->count();
         }
 
-        // Réponse AJAX
-        if ($request->ajax()) {
-            return response()->json([
-                'counter' => view('dashboard.pages.specialite_components.counter', compact('auditeurs', 'classes'))->render(),
-                'table' => view('dashboard.pages.specialite_components.table', compact('auditeurs', 'classes'))->render(),
-                'pagination' => view('dashboard.pages.specialite_components.pagination', compact('auditeurs'))->render(),
-                'auditeurs' => $auditeurs->items()
-            ]);
-        }
-
-        // Écoles avec Master
+        // ── Écoles avec Master ──────────────────────────────────────────────
         $ecoles = Ecole::whereHas('filieres', function ($q) {
                 $q->where('niveau', 'Master');
             })
@@ -6787,21 +6778,349 @@ public function specialite(Request $request)
             ->orderBy('abreviation')
             ->get();
 
-        return view('dashboard.pages.specialite', compact('classes', 'ecoles', 'ecoleId', 'ecoleChoisie', 'auditeurs'));
+        // ── Retourner la vue complète ──────────────────────────────────────
+        return view('dashboard.pages.specialite', compact(
+            'classes', 
+            'ecoles', 
+            'ecoleId', 
+            'ecoleChoisie', 
+            'auditeurs'
+        ));
 
     } catch (\Exception $e) {
         Log::error('Erreur dans Specialite: ' . $e->getMessage());
-        
-        if ($request->ajax()) {
-            return response()->json(['error' => $e->getMessage()], 500);
-        }
-        
         return back()->with('error', 'Erreur lors du chargement de la page');
     }
 }
 
 
 
+/**
+
+     * Traite la specialite d'un auditeur
+
+     */
+
+
+public function specialiteAuditeur(Request $request, $id)
+{
+    try {
+        $request->validate([
+            'classe_id' => 'required|exists:classes,id'
+        ]);
+
+        DB::beginTransaction();
+
+        // Désactiver les hooks si nécessaire
+        if (property_exists(\App\Models\Auditeur::class, 'ignoreHooks')) {
+            \App\Models\Auditeur::$ignoreHooks = true;
+        }
+
+        // Récupérer l'auditeur original avec toutes ses relations
+        $auditeur = Auditeur::with([
+            'parcoursProfessionnels',
+            'experiences_professionnelles',
+            'parcoursUniversitaires',
+            'formations',
+            'formations_certificats'
+        ])->findOrFail($id);
+
+        // Sauvegarder les informations importantes
+        $ancienMatricule = $auditeur->Matricule;
+        $mailOriginal    = $auditeur->mail;
+        $uuidOriginal    = $auditeur->uuid ?? (string) Str::uuid();
+        $centreOriginal  = strtoupper($auditeur->centre ?? '');
+
+        // Générer un nouveau mot de passe
+        $nouveauMotDePasseClair = $this->genererMotDePasse();
+
+        // Récupérer la classe et l'école pour générer le nouveau matricule
+        $classe = Classe::with('filiere.ecole')->findOrFail($request->classe_id);
+        $ecole  = $classe->filiere->ecole;
+
+        // Génération du nouveau matricule avec préfixe 700 (sans doublon)
+        $prefix = strtoupper($ecole->abreviation . $classe->nom . $centreOriginal);
+        $prefix = preg_replace('/[^A-Z0-9]/', '', $prefix);
+
+        // Récupérer tous les matricules existants avec ce préfixe
+        $existingMatricules = Auditeur::where('Matricule', 'like', $prefix . '%')
+            ->pluck('Matricule')
+            ->toArray();
+
+        // Extraire les numéros existants
+        $existingNumbers = [];
+        foreach ($existingMatricules as $matricule) {
+            $numberPart = substr($matricule, strlen($prefix));
+            if (is_numeric($numberPart)) {
+                $existingNumbers[] = intval($numberPart);
+            }
+        }
+
+        // Trouver le prochain numéro disponible à partir de 700
+        $nextNumber  = 800;
+        $maxAttempts = 899;
+        $attempts    = 0;
+
+        do {
+            $candidateMatricule = $prefix . $nextNumber;
+            $attempts++;
+
+            $exists = Auditeur::where('Matricule', $candidateMatricule)->exists();
+
+            if (!$exists) {
+                $nouveauMatricule = $candidateMatricule;
+                break;
+            }
+
+            $nextNumber++;
+
+            if ($attempts >= $maxAttempts) {
+                throw new \Exception("Impossible de générer un matricule unique après $maxAttempts tentatives");
+            }
+
+        } while (true);
+
+        // Création du nouvel auditeur (copie de l'original)
+        $auditeurData = $auditeur->toArray();
+
+        $newAuditeur = Auditeur::create([
+            'Matricule'         => $nouveauMatricule,
+            'nom'               => $auditeurData['nom'] ?? null,
+            'prenoms'           => $auditeurData['prenoms'] ?? null,
+            'mail'              => $mailOriginal,
+            'pays_residence'    => $auditeurData['pays_residence'] ?? null,
+            'indicatif_pays'    => $auditeurData['indicatif_pays'] ?? null,
+            'contact_tel'       => $auditeurData['contact_tel'] ?? null,
+            'numero_whatsapp'   => $auditeurData['numero_whatsapp'] ?? null,
+            'mot_de_passe'      => Hash::make($nouveauMotDePasseClair),
+            'centre'            => $centreOriginal,
+            'ville_naissance'   => $auditeurData['ville_naissance'] ?? null,
+            'pays_naissance'    => $auditeurData['pays_naissance'] ?? null,
+            'ville_residence'   => $auditeurData['ville_residence'] ?? null,
+            'genre'             => $auditeurData['genre'] ?? null,
+            'genre_dossier'     => $auditeurData['genre_dossier'] ?? null,
+            'extrait'           => $auditeurData['extrait'] ?? null,
+            'carte_nationalite' => $auditeurData['carte_nationalite'] ?? null,
+            'photo'             => $auditeurData['photo'] ?? null,
+            'uuid'              => $uuidOriginal,
+         	'etape'             => 1,
+        ]);
+
+        // Réactiver les hooks
+        if (property_exists(\App\Models\Auditeur::class, 'ignoreHooks')) {
+            \App\Models\Auditeur::$ignoreHooks = false;
+        }
+
+        // ✅ Définition des variables utilisées dans les blocs suivants
+        $auditeurId = $newAuditeur->id_auditeur;
+        $ville      = $auditeurData['ville_residence'] ?? null;
+        $testId     = \App\Models\Test::latest()->value('id');
+
+        // Attacher la nouvelle classe
+        $newAuditeur->classes()->attach($request->classe_id, [
+            'created_at' => now(),
+            'updated_at' => now()
+        ]);
+
+        // Copier toutes les relations
+        foreach ($auditeur->parcoursProfessionnels as $parcours) {
+            $newAuditeur->parcoursProfessionnels()->create($parcours->replicate()->toArray());
+        }
+
+        foreach ($auditeur->experiences_professionnelles as $experience) {
+            $newAuditeur->experiences_professionnelles()->create($experience->replicate()->toArray());
+        }
+
+        foreach ($auditeur->parcoursUniversitaires as $parcoursUni) {
+            $newAuditeur->parcoursUniversitaires()->create($parcoursUni->replicate()->toArray());
+        }
+
+        foreach ($auditeur->formations as $formation) {
+            $newAuditeur->formations()->create($formation->replicate()->toArray());
+        }
+
+        foreach ($auditeur->formations_certificats as $certificat) {
+            $newAuditeur->formations_certificats()->create($certificat->replicate()->toArray());
+        }
+
+        // Tracer la rotation de matricule
+        if (class_exists('App\Models\MatriculeRotation')) {
+            MatriculeRotation::create([
+                'ancien_matricule'  => $ancienMatricule,
+                'nouveau_matricule' => $nouveauMatricule,
+                'description'       => "Réinscription - Copie de l'auditeur avec nouveau matricule",
+                'created_at'        => now(),
+                'updated_at'        => now()
+            ]);
+        }
+
+        // Invitation et passage au test
+        if ($testId) {
+            TestInvitation::firstOrCreate(
+                [
+                    'test_id'     => $testId,
+                    'auditeur_id' => $auditeurId,
+                ],
+                [
+                    'date_invitation' => now(),
+                    'date_limite'     => now()->addDays(7),
+                    'statut'          => 'termine',
+                    'message'         => 'Invitation au test d\'admission',
+                ]
+            );
+
+            TestPassage::firstOrCreate(
+                [
+                    'test_id'     => $testId,
+                    'auditeur_id' => $auditeurId,
+                ],
+                [
+                    'statut'      => 'termine',
+                    'score_total' => 100,
+                    'score_max'   => 100,
+                    'debut'       => null,
+                    'fin'         => null,
+                ]
+            );
+        }
+
+        // Admission (décision initiale)
+        Admission::updateOrCreate(
+            ['auditeur_id' => $auditeurId],
+            [
+                'decision'        => 1,
+                'ville_residence' => $ville,
+            ]
+        );
+
+        // Créer un nouvel échéancier
+        if (class_exists('App\Models\Echeancier')) {
+            Echeancier::create([
+                'auditeur_id'   => $auditeurId,
+                'montant_total' => 800000,
+                'date_debut'    => now(),
+                'date_fin'      => now()->addMonths(3),
+                'Engagement'    => 0,
+                'statut'        => 1,
+                'Etat'          => 0,
+                'created_at'    => now(),
+                'updated_at'    => now()
+            ]);
+        }
+
+        // Créer l'entrée de recrutement
+        if (class_exists('App\Models\Recrutement')) {
+            Recrutement::firstOrCreate(
+                ['auditeur_id' => $auditeurId],
+                [
+                    'dossier'    => 4,
+                    'recu'       => 0,
+                    'refus'      => 0,
+                    'prospere'   => 0,
+                    'created_at' => now(),
+                    'updated_at' => now()
+                ]
+            );
+        }
+
+        // Créer l'entrée de test
+        if (class_exists('App\Models\TestAdmi')) {
+            TestAdmi::updateOrCreate(
+                ['auditeur_id' => $auditeurId],
+                [
+                    'etat_test'  => 1,
+                    'nb_mess'    => 0,
+                    'updated_at' => now()
+                ]
+            );
+        }
+
+        // Créer l'entrée d'admission (nouvel auditeur)
+        if (class_exists('App\Models\Admission')) {
+            Admission::updateOrCreate(
+                ['auditeur_id' => $auditeurId],
+                [
+                    'decision'   => 1,
+                    'centre'     => $centreOriginal,
+                    'updated_at' => now()
+                ]
+            );
+        }
+
+        // Envoi de l'email de notification
+        $messageSuccess = "Auditeur réinscrit avec succès. Nouveau matricule : $nouveauMatricule";
+
+        try {
+            if (class_exists('App\Mail\ReinscriptionNotification')) {
+                Mail::to($mailOriginal)->send(new \App\Mail\ReinscriptionNotification([
+                    'nom'               => $auditeurData['nom'] ?? '',
+                    'prenoms'           => $auditeurData['prenoms'] ?? '',
+                    'ancien_matricule'  => $ancienMatricule,
+                    'nouveau_matricule' => $nouveauMatricule,
+                    'mot_de_passe'      => $nouveauMotDePasseClair,
+                    'classe'            => $classe->nom ?? '',
+                    'ecole'             => $ecole->abreviation ?? '',
+                    'email'             => $mailOriginal
+                ]));
+
+                $messageSuccess .= ". Email envoyé à $mailOriginal";
+            }
+        } catch (\Exception $e) {
+            \Log::error('Erreur envoi email réinscription: ' . $e->getMessage());
+            $messageSuccess .= ". ⚠️ Erreur lors de l'envoi de l'email.";
+        }
+
+        DB::commit();
+
+        if ($request->ajax() || $request->wantsJson()) {
+            return response()->json([
+                'success' => true,
+                'message' => $messageSuccess,
+                'data'    => [
+                    'nouveau_matricule' => $nouveauMatricule,
+                    'ancien_matricule'  => $ancienMatricule
+                ]
+            ]);
+        }
+
+        return redirect()->back()->with('success', $messageSuccess);
+
+    } catch (\Illuminate\Validation\ValidationException $e) {
+        DB::rollBack();
+        if ($request->ajax()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur de validation',
+                'errors'  => $e->errors()
+            ], 422);
+        }
+        return back()->withErrors($e->errors())->withInput();
+
+    } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
+        DB::rollBack();
+        if ($request->ajax()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Auditeur non trouvé'
+            ], 404);
+        }
+        return back()->with('error', 'Auditeur non trouvé');
+
+    } catch (\Exception $e) {
+        DB::rollBack();
+        \Log::error('Erreur réinscription auditeur: ' . $e->getMessage());
+        \Log::error($e->getTraceAsString());
+
+        if ($request->ajax()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la réinscription. Veuillez réessayer.'
+            ], 500);
+        }
+
+        return back()->with('error', 'Erreur lors de la réinscription. Veuillez réessayer.');
+    }
+}
 
     /**
 
@@ -6971,170 +7290,6 @@ public function reportAuditeur(Request $request, $id)
 
 
 
-/**
-
-     * Traite la specialite d'un auditeur
-
-     */
-public function specialiteAuditeur(Request $request, $id)
-{
-    try {
-        $request->validate([
-            'classe_id' => 'required|exists:classes,id'
-        ]);
-
-        $nouveauMatricule = null;
-        $auditeurData = null;
-        $ancienMatricule = null;
-        $classeNom = null;
-        $ecoleAbreviation = null;
-        $mailOriginal = null;
-        $nomAuditeur = null;
-        $prenomsAuditeur = null;
-
-        DB::transaction(function () use ($request, $id, &$nouveauMatricule, &$auditeurData, &$ancienMatricule, &$classeNom, &$ecoleAbreviation, &$mailOriginal, &$nomAuditeur, &$prenomsAuditeur) {
-
-            // ?? D�sactiver hooks si existants
-            if (property_exists(\App\Models\Auditeur::class, 'ignoreHooks')) {
-                \App\Models\Auditeur::$ignoreHooks = true;
-            }
-
-            // ?? Auditeur
-            $auditeur = Auditeur::findOrFail($id);
-            $ancienMatricule = $auditeur->Matricule;
-            $centre = strtoupper($auditeur->centre ?? '');
-            $mailOriginal = $auditeur->mail;
-            $nomAuditeur = $auditeur->nom;
-            $prenomsAuditeur = $auditeur->prenoms;
-
-            // ?? Classe + �cole
-            $classe = Classe::with('filiere.ecole')->findOrFail($request->classe_id);
-            $ecole  = $classe->filiere->ecole;
-            $classeNom = $classe->nom;
-            $ecoleAbreviation = $ecole->abreviation;
-
-            // ?? Pr�fixe matricule
-            $prefix = strtoupper($ecole->abreviation . $classe->nom . $centre);
-            $prefix = preg_replace('/[^A-Z0-8]/', '', $prefix);
-
-            // ?? Dernier matricule de la M�ME classe
-            $lastMatricule = $classe->auditeurs()
-                ->where('Matricule', 'like', $prefix . '%')
-                ->orderByRaw(
-                    'CAST(SUBSTRING(Matricule, LENGTH(?) + 1) AS UNSIGNED) DESC',
-                    [$prefix]
-                )
-                ->value('Matricule');
-
-            // ?? Calcul du prochain num�ro (>= 800 OBLIGATOIRE)
-            if ($lastMatricule) {
-                preg_match('/(\d+)$/', $lastMatricule, $matches);
-                $lastNumber = (int) ($matches[1] ?? 0);
-
-                if ($lastNumber < 800) {
-                    $nextNumber = 800;
-                } else {
-                    $nextNumber = $lastNumber + 1;
-                }
-            } else {
-                $nextNumber = 800;
-            }
-
-            // ?? S�curit� anti-doublon
-            do {
-                $exists = Auditeur::where('Matricule', $prefix . $nextNumber)->exists();
-                if ($exists) {
-                    $nextNumber++;
-                }
-            } while ($exists);
-
-            // ?? Nouveau matricule final
-            $nouveauMatricule = $prefix . $nextNumber;
-
-            // ?? Mise � jour matricule
-            $auditeur->update([
-                'Matricule' => $nouveauMatricule,
-                'etape'     => 1
-             	 
-            ]);
-
-            // ?? Changement de classe
-            $auditeur->classes()->sync([$request->classe_id]);
-
-            // ?? R�initialiser �ch�ancier
-            \App\Models\Echeancier::where('auditeur_id', $auditeur->id_auditeur)
-                ->update([
-                    'Etat' => 0,
-                    'updated_at' => now()
-                ]);
-
-            // ?? Historique matricule
-            \App\Models\MatriculeRotation::create([
-                'ancien_matricule'  => $ancienMatricule,
-                'nouveau_matricule' => $nouveauMatricule,
-                'description'       => 'Specialite / changement de classe',
-                'created_at'        => now(),
-                'updated_at'        => now()
-            ]);
-
-            // Sauvegarder les donn�es pour l'email
-            $auditeurData = $auditeur->toArray();
-
-            // ?? R�activer hooks
-            if (property_exists(\App\Models\Auditeur::class, 'ignoreHooks')) {
-                \App\Models\Auditeur::$ignoreHooks = false;
-            }
-        });
-
-        // ?? Envoi de l'email de notification apr�s la transaction
-        $messageSuccess = "Specialite effectu�. Nouveau matricule : $nouveauMatricule";
-
-        try {
-            if (class_exists('App\Mail\SpecialiteNotification')) {
-                Mail::to($mailOriginal)->send(new \App\Mail\SpecialiteNotification([
-                    'nom' => $nomAuditeur,
-                    'prenoms' => $prenomsAuditeur,
-                    'ancien_matricule' => $ancienMatricule,
-                    'nouveau_matricule' => $nouveauMatricule,
-                    'classe' => $classeNom,
-                    'ecole' => $ecoleAbreviation,
-                    'email' => $mailOriginal
-                ]));
-                $messageSuccess .= ". Email envoy� � $mailOriginal";
-            } else {
-                \Log::warning('La classe SpecialiteNotification n\'existe pas');
-            }
-        } catch (\Exception $e) {
-            \Log::error('Erreur envoi email specialite: ' . $e->getMessage());
-            $messageSuccess .= ". ?? Erreur lors de l'envoi de l'email.";
-        }
-
-        return $request->ajax() || $request->wantsJson()
-            ? response()->json([
-                'success' => true,
-                'message' => $messageSuccess,
-                'data' => [
-                    'nouveau_matricule' => $nouveauMatricule,
-                    'ancien_matricule' => $ancienMatricule
-                ]
-            ])
-
-            : redirect()->back()->with(
-                'success',
-                $messageSuccess
-            );
-
-    } catch (\Exception $e) {
-        \Log::error('Erreur specialite auditeur : ' . $e->getMessage());
-
-        return $request->ajax()
-            ? response()->json([
-                'success' => false,
-                'message' => $e->getMessage()
-            ], 500)
-            : back()->with('error', $e->getMessage());
-    }
-}
 
 
 

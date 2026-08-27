@@ -85,6 +85,32 @@
                     </div>
                 </a>
                 @endpermission
+
+
+                        
+                @permission('report.view')
+
+                {{-- SPECIALITE --}}
+                <a href="{{ route('specialite', ['ecole' => request('ecole')]) }}"
+                   class="group relative overflow-hidden bg-gradient-to-r from-[#b31c79] via-[#9c1863] to-[#b31c79] rounded-xl p-3 text-white shadow hover:shadow-lg transition-all duration-300">
+                    <div class="absolute top-0 right-0 w-16 h-16 bg-white/10 rounded-full -mr-8 -mt-8 group-hover:scale-150 transition-transform duration-500"></div>
+                    <div class="relative z-10">
+                        <div class="flex items-center justify-between mb-2">
+                            <div class="bg-white/20 backdrop-blur-sm rounded-lg p-1.5">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                                </svg>
+                            </div>
+                            <svg class="w-3 h-3 opacity-50 group-hover:opacity-100 group-hover:translate-x-1 transition-all" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
+                            </svg>
+                        </div>
+                        <h3 class="text-base font-bold mb-0.5">Specialité</h3>
+                        <p class="text-white/90 text-[8px]">Gestion specialité</p>
+                    </div>
+                </a>
+                @endpermission
+
                 @permission('abandon.view')
 
                 {{-- ABANDON --}}
@@ -119,7 +145,7 @@
                 </svg>
                 <div>
                     <p class="text-[8px] text-gray-600">
-                        <strong>Réinscription</strong> · <strong>Report</strong> · <strong>Abandon</strong>
+                        <strong>Réinscription</strong> · <strong>Report</strong> · <strong>Specialité</strong> · <strong>Abandon</strong>
                     </p>
                 </div>
             </div>
@@ -148,6 +174,20 @@
             <div class="flex items-center justify-between">
                 <div>
                     <p class="text-[8px] text-gray-600 font-medium">Reports</p>
+                    <p class="text-lg font-bold text-gray-800">-</p>
+                </div>
+                <div class="bg-orange-100 rounded-full p-1.5">
+                    <svg class="w-4 h-4 text-orange-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                    </svg>
+                </div>
+            </div>
+        </div>
+
+        <div class="bg-white rounded-lg shadow p-3 border-l-2 border-orange-500">
+            <div class="flex items-center justify-between">
+                <div>
+                    <p class="text-[8px] text-gray-600 font-medium">Specialité</p>
                     <p class="text-lg font-bold text-gray-800">-</p>
                 </div>
                 <div class="bg-orange-100 rounded-full p-1.5">
