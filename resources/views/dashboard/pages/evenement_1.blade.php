@@ -431,7 +431,7 @@
 </div>
 
     <div class="event-meta mt-2">
-        <span>📅 {{ $evenement->date->format('d/m/Y') }}  🕒 Heure : 18h00 GMT</span>
+        <span>📅 {{ $evenement->date->format('d/m/Y') }}  🕒 Heure : {{ \Carbon\Carbon::parse($evenement->heure)->format('H\hi') }} GMT</span>
 
         @if($evenement->lieu)
             <span>📍 {{ $evenement->lieu }}</span>

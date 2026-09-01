@@ -18,6 +18,7 @@ class Evenement extends Model
         'contact',
         'adresse',
         'date',
+        'heure',
         'lieu',
         'lien_1',
         'lien_2',

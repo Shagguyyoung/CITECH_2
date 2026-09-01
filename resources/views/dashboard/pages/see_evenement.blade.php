@@ -316,28 +316,37 @@
                         <input type="text" name="nom_eve" class="w-full border-2 border-gray-300 rounded-lg p-2 focus:outline-none focus:border-[#b31c79] text-sm" placeholder="ex: Conférence Tech 2025" required>
                     </div>
 
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div>
-                            <label class="block text-sm font-semibold text-gray-700 mb-1">
-                                <svg class="w-4 h-4 inline mr-1 text-[#b31c79]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/>
-                                    <line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>
-                                </svg>
-                                Date *
-                            </label>
-                            <input type="date" name="date" class="w-full border-2 border-gray-300 rounded-lg p-2 focus:outline-none focus:border-[#b31c79] text-sm" required>
-                        </div>
-                        <div>
-                            <label class="block text-sm font-semibold text-gray-700 mb-1">
-                                <svg class="w-4 h-4 inline mr-1 text-[#b31c79]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/>
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/>
-                                </svg>
-                                Lieu
-                            </label>
-                            <input type="text" name="lieu" class="w-full border-2 border-gray-300 rounded-lg p-2 focus:outline-none focus:border-[#b31c79] text-sm" placeholder="ex: Abidjan">
-                        </div>
-                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+    <div>
+        <label class="block text-sm font-semibold text-gray-700 mb-1">
+            <svg class="w-4 h-4 inline mr-1 text-[#b31c79]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/>
+                <line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>
+            </svg>
+            Date *
+        </label>
+        <input type="date" name="date" class="w-full border-2 border-gray-300 rounded-lg p-2 focus:outline-none focus:border-[#b31c79] text-sm" required>
+    </div>
+    <div>
+        <label class="block text-sm font-semibold text-gray-700 mb-1">
+            <svg class="w-4 h-4 inline mr-1 text-[#b31c79]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
+            </svg>
+            Heure *
+        </label>
+        <input type="time" name="heure" value="18:00" class="w-full border-2 border-gray-300 rounded-lg p-2 focus:outline-none focus:border-[#b31c79] text-sm" required>
+    </div>
+    <div>
+        <label class="block text-sm font-semibold text-gray-700 mb-1">
+            <svg class="w-4 h-4 inline mr-1 text-[#b31c79]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/>
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/>
+            </svg>
+            Lieu
+        </label>
+        <input type="text" name="lieu" class="w-full border-2 border-gray-300 rounded-lg p-2 focus:outline-none focus:border-[#b31c79] text-sm" placeholder="ex: Abidjan">
+    </div>
+</div>
 
                     <div>
                         <label class="block text-sm font-semibold text-gray-700 mb-1">
@@ -404,16 +413,20 @@
                         <input type="text" name="nom_eve" id="edit_nom_eve" class="w-full border-2 border-gray-300 rounded-lg p-2 focus:outline-none focus:border-[#b31c79] text-sm" required>
                     </div>
 
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div>
-                            <label class="block text-sm font-semibold text-gray-700 mb-1">Date *</label>
-                            <input type="date" name="date" id="edit_date" class="w-full border-2 border-gray-300 rounded-lg p-2 focus:outline-none focus:border-[#b31c79] text-sm" required>
-                        </div>
-                        <div>
-                            <label class="block text-sm font-semibold text-gray-700 mb-1">Lieu</label>
-                            <input type="text" name="lieu" id="edit_lieu" class="w-full border-2 border-gray-300 rounded-lg p-2 focus:outline-none focus:border-[#b31c79] text-sm">
-                        </div>
-                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+    <div>
+        <label class="block text-sm font-semibold text-gray-700 mb-1">Date *</label>
+        <input type="date" name="date" id="edit_date" class="w-full border-2 border-gray-300 rounded-lg p-2 focus:outline-none focus:border-[#b31c79] text-sm" required>
+    </div>
+    <div>
+        <label class="block text-sm font-semibold text-gray-700 mb-1">Heure *</label>
+        <input type="time" name="heure" id="edit_heure" class="w-full border-2 border-gray-300 rounded-lg p-2 focus:outline-none focus:border-[#b31c79] text-sm" required>
+    </div>
+    <div>
+        <label class="block text-sm font-semibold text-gray-700 mb-1">Lieu</label>
+        <input type="text" name="lieu" id="edit_lieu" class="w-full border-2 border-gray-300 rounded-lg p-2 focus:outline-none focus:border-[#b31c79] text-sm">
+    </div>
+</div>
 
                     <div>
                         <label class="block text-sm font-semibold text-gray-700 mb-1">Contact</label>
@@ -533,6 +546,7 @@ function openEditModal(eve) {
     document.getElementById('edit_lien_1').value = eve.lien_1 || '';
     document.getElementById('edit_lien_2').value = eve.lien_2 || '';
     document.getElementById('edit_date').value = eve.date ? eve.date.substring(0, 10) : '';
+    document.getElementById('edit_heure').value = eve.heure ? eve.heure.substring(0, 5) : '18:00';
     document.getElementById('editForm').action = '/admin/evenements/' + eve.id;
     document.getElementById('modalEdit').classList.remove('hidden');
 }

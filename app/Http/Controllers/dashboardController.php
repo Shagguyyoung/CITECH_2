@@ -6705,6 +6705,7 @@ public function specialite(Request $request)
         // ============================================================
         // REQUÊTE : AUDITEURS
         // Conditions : Etat = 0 (sans condition d'éligibilité)
+        // Tous niveaux confondus (pas seulement Master)
         // ============================================================
         $query = Auditeur::with([
                 'classes.filiere.ecole',
@@ -6712,26 +6713,18 @@ public function specialite(Request $request)
             ])
             ->whereHas('echeanciers', function ($q) {
                 $q->where('Etat', 0);
-                // Condition d'éligibilité supprimée
-            })
-            ->whereHas('classes.filiere', function ($q) {
-                $q->where('niveau', 'Master');
             });
 
         // Filtres...
         if ($classeId) {
             $query->whereHas('classes', function ($q) use ($classeId) {
-                $q->where('classes.id', $classeId)
-                  ->whereHas('filiere', function ($subQuery) {
-                      $subQuery->where('niveau', 'Master');
-                  });
+                $q->where('classes.id', $classeId);
             });
         }
 
         if ($ecoleId) {
             $query->whereHas('classes.filiere', function ($q) use ($ecoleId) {
-                $q->where('ecole_id', $ecoleId)
-                  ->where('niveau', 'Master');
+                $q->where('ecole_id', $ecoleId);
             });
         }
 
@@ -6749,11 +6742,8 @@ public function specialite(Request $request)
         $perPage = $classeId ? 10000 : 50;
         $auditeurs = $query->distinct()->orderBy('nom')->paginate($perPage)->withQueryString();
 
-        // ── Classes Master ──────────────────────────────────────────────────
+        // ── Toutes les classes (tous niveaux) ─────────────────────────────────
         $classes = Classe::with(['filiere.ecole', 'promotion'])
-            ->whereHas('filiere', function ($q) {
-                $q->where('niveau', 'Master');
-            })
             ->orderBy('nom')
             ->get();
 
@@ -6762,19 +6752,12 @@ public function specialite(Request $request)
             $classe->auditeurs_en_specialite = $classe->auditeurs()
                 ->whereHas('echeanciers', function ($q) {
                     $q->where('Etat', 0);
-                    // Condition d'éligibilité supprimée
-                })
-                ->whereHas('classes.filiere', function ($q) {
-                    $q->where('niveau', 'Master');
                 })
                 ->count();
         }
 
-        // ── Écoles avec Master ──────────────────────────────────────────────
-        $ecoles = Ecole::whereHas('filieres', function ($q) {
-                $q->where('niveau', 'Master');
-            })
-            ->select('id', 'nom', 'abreviation')
+        // ── Écoles (toutes, plus seulement celles avec Master) ─────────────
+        $ecoles = Ecole::select('id', 'nom', 'abreviation')
             ->orderBy('abreviation')
             ->get();
 
@@ -7048,7 +7031,7 @@ public function specialiteAuditeur(Request $request, $id)
         }
 
         // Envoi de l'email de notification
-        $messageSuccess = "Auditeur réinscrit avec succès. Nouveau matricule : $nouveauMatricule";
+        $messageSuccess = "Auditeur specialisé avec succès. Nouveau matricule : $nouveauMatricule";
 
         try {
             if (class_exists('App\Mail\ReinscriptionNotification')) {
@@ -13240,6 +13223,8 @@ public function storeEvenement(Request $request)
 
         'date'    => 'required|date',
 
+        'heure'   => 'required',
+
         'lieu'    => 'nullable|string|max:255',
 
     ]);
@@ -13291,6 +13276,8 @@ public function updateEvenement(Request $request, Evenement $evenement)
         'adresse' => 'nullable|string|max:255',
 
         'date'    => 'required|date',
+
+        'heure'   => 'required', 
 
         'lieu'    => 'nullable|string|max:255',
 
