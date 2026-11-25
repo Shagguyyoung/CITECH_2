@@ -135,7 +135,7 @@ class Auditeur extends Authenticatable
 
     public function formations()
     {
-        return $this->hasMany(Formation::class, 'auditeur_id', 'id_auditeur');
+        return $this->hasMany(Formation::class, 'auditeur_id', 'id_auditeusr');
     }
 
     public function formations_certificats()

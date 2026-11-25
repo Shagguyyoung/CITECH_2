@@ -65,6 +65,11 @@
     <!-- Main Form Section -->
     <div class="max-w-5xl mx-auto">
         <div class="bg-[#f24c21]/90 backdrop-blur-sm rounded-2xl shadow-2xl overflow-hidden border-2 border-white/20">
+            @if(session('error'))
+                <div class="max-w-5xl mx-auto mb-4 bg-white text-red-600 font-bold text-sm rounded-xl px-4 py-3 shadow">
+                    {{ session('error') }}
+                </div>
+            @endif
             <form action="{{ route('storeinscription', isset($classe) ? base_convert(crc32($classe->id), 10, 36) : '') }}"
                   method="post"
                   class="p-6 space-y-6"

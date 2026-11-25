@@ -5,45 +5,45 @@
 @section('content')
 
 @php
-    $classes = $classes ?? collect();
-    $ecoleChoisie = $ecoleChoisie ?? null;
-
     $classesEcole = $ecoleChoisie
-        ? $classes->filter(fn($classe) => optional($classe->filiere)->ecole_id === $ecoleChoisie->id)
+        ? $classes->filter(fn($c) => optional($c->filiere)->ecole_id === $ecoleChoisie->id)
         : $classes;
 
-    $promotionOuverte     = null;
+    $promotionsOuvertes   = collect();
     $anciennesPromotions  = collect();
     $classesSansPromotion = collect();
 
     foreach ($classesEcole as $classe) {
-        // Calculer le nombre d'auditeurs en report pour cette classe
-        $classe->auditeurs_en_report = $classe->auditeurs()
-            ->whereHas('echeanciers', fn($q) => $q->where('Etat', 2))
-            ->count();
-
         $promotion = $classe->promotion;
 
-        if (!$promotion) {
+        if   (!$promotion) {
             $classesSansPromotion->push($classe);
             continue;
         }
 
-        if ($promotion->is_open) {
-            if (!$promotionOuverte) {
-                $promotionOuverte = ['promotion' => $promotion, 'classes' => collect()];
+        if ($promotion->is_open && $classe->is_open) {
+            // Promotion ouverte + classe ouverte
+            if (!$promotionsOuvertes->has($promotion->id)) {
+                $promotionsOuvertes->put($promotion->id, [
+                    'promotion' => $promotion,
+                    'classes'   => collect()
+                ]);
             }
-            $promotionOuverte['classes']->push($classe);
+            $promotionsOuvertes->get($promotion->id)['classes']->push($classe);
         } else {
+            // Anciennes promotions (promotion fermée ou classe fermée)
             if (!$anciennesPromotions->has($promotion->id)) {
                 $anciennesPromotions->put($promotion->id, [
                     'promotion' => $promotion,
-                    'classes'   => collect(),
+                    'classes'   => collect()
                 ]);
             }
             $anciennesPromotions->get($promotion->id)['classes']->push($classe);
         }
     }
+
+    // La plus récente en premier
+    $promotionsOuvertes = $promotionsOuvertes->sortByDesc(fn($g) => (string) $g['promotion']->annee_debut);
 @endphp
 
 <div x-data="reportApp({
@@ -236,53 +236,53 @@
                     </div>
                 @endif
 
-                {{-- Promotion Ouverte --}}
-                @if($promotionOuverte)
-                    <div class="mt-2 mb-2">
-                        <div class="font-semibold text-[10px] px-2 py-1 border-l-2 border-[#b31c79]
-                                    rounded-r-lg bg-purple-100 text-purple-900 flex items-center justify-between">
-                            <span class="flex items-center">
-                                <svg class="w-3 h-3 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                          d="M13 10V3L4 14h7v7l9-11h-7z"/>
-                                </svg>
-                                {{ $promotionOuverte['promotion']->nom }}
-                            </span>
-                            <span class="bg-purple-600 text-white text-[7px] font-bold px-1.5 py-0.5 rounded-full">
-                                Ouverte
+                {{-- Promotions Ouvertes --}}
+@foreach($promotionsOuvertes as $promotionOuverte)
+    <div class="mt-2 mb-2">
+        <div class="font-semibold text-[10px] px-2 py-1 border-l-2 border-[#b31c79]
+                    rounded-r-lg bg-purple-100 text-purple-900 flex items-center justify-between">
+            <span class="flex items-center">
+                <svg class="w-3 h-3 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                          d="M13 10V3L4 14h7v7l9-11h-7z"/>
+                </svg>
+                {{ $promotionOuverte['promotion']->nom }}
+            </span>
+            <span class="bg-purple-600 text-white text-[7px] font-bold px-1.5 py-0.5 rounded-full">
+                Ouverte
+            </span>
+        </div>
+        <div class="mt-1">
+            <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-1">
+                @foreach($promotionOuverte['classes'] as $classe)
+                    <button @click="selectedClasseId = '{{ $classe->id }}'; submitFilters()"
+                            :class="selectedClasseId == '{{ $classe->id }}'
+                                ? 'border-[#b31c79] bg-purple-50 shadow'
+                                : 'border-gray-200 bg-white'"
+                            class="flex items-center justify-between border rounded-md
+                                   py-1 px-1.5 hover:bg-purple-50 text-[8px] w-full">
+                        <div class="flex items-center">
+                            <svg class="w-3 h-3 text-[#b31c79] mr-1" fill="none"
+                                 stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round"
+                                      stroke-width="2"
+                                      d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0
+                                         00-2-2h-6l-2-2H5a2 2 0 00-2 2z"/>
+                            </svg>
+                            <span class="font-semibold text-gray-700 text-[8px] truncate max-w-[60px]">
+                                {{ $classe->nom }}
                             </span>
                         </div>
-                        <div class="mt-1">
-                            <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-1">
-                                @foreach($promotionOuverte['classes'] as $classe)
-                                    <button @click="selectedClasseId = '{{ $classe->id }}'; submitFilters()"
-                                            :class="selectedClasseId == '{{ $classe->id }}'
-                                                ? 'border-[#b31c79] bg-purple-50 shadow'
-                                                : 'border-gray-200 bg-white'"
-                                            class="flex items-center justify-between border rounded-md
-                                                   py-1 px-1.5 hover:bg-purple-50 text-[8px] w-full">
-                                        <div class="flex items-center">
-                                            <svg class="w-3 h-3 text-[#b31c79] mr-1" fill="none"
-                                                 stroke="currentColor" viewBox="0 0 24 24">
-                                                <path stroke-linecap="round" stroke-linejoin="round"
-                                                      stroke-width="2"
-                                                      d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0
-                                                         00-2-2h-6l-2-2H5a2 2 0 00-2 2z"/>
-                                            </svg>
-                                            <span class="font-semibold text-gray-700 text-[8px] truncate max-w-[60px]">
-                                                {{ $classe->nom }}
-                                            </span>
-                                        </div>
-                                        <span class="bg-[#b31c79] text-white text-[7px] font-bold
-                                                     px-1 py-0.5 rounded-full ml-1 flex-shrink-0">
-                                            {{ $classe->auditeurs_en_report }}
-                                        </span>
-                                    </button>
-                                @endforeach
-                            </div>
-                        </div>
-                    </div>
-                @endif
+                        <span class="bg-[#b31c79] text-white text-[7px] font-bold
+                                     px-1 py-0.5 rounded-full ml-1 flex-shrink-0">
+                            {{ $classe->auditeurs_en_report }}
+                        </span>
+                    </button>
+                @endforeach
+            </div>
+        </div>
+    </div>
+@endforeach
 
                 {{-- Classes sans promotion --}}
                 @if($classesSansPromotion->isNotEmpty())
@@ -419,7 +419,7 @@
                                         <select name="classe_id" required
                                                 class="border border-gray-300 rounded px-1 py-0.5
                                                        text-[8px] w-20 focus:ring focus:ring-blue-200">
-                                            @foreach($classesEcole as $classe)
+                                            @foreach($classes as $classe)
                                                 <option value="{{ $classe->id }}">{{ $classe->nom }}</option>
                                             @endforeach
                                         </select>

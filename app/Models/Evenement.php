@@ -15,6 +15,7 @@ class Evenement extends Model
     // Champs autorisés à l’insertion massive
     protected $fillable = [
         'nom_eve',
+        'sous_titre',
         'contact',
         'adresse',
         'date',
@@ -22,6 +23,7 @@ class Evenement extends Model
         'lieu',
         'lien_1',
         'lien_2',
+        'lien_3',
     ];
 
     // Cast de la date (très utile)

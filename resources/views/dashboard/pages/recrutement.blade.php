@@ -214,33 +214,40 @@
             </div>
 
             @php
-                $classesEcole = $ecoleChoisie
-                    ? $classes->filter(fn($classe) => $classe->filiere->ecole_id === $ecoleChoisie->id)
-                    : $classes;
+    $classesEcole = $ecoleChoisie
+        ? $classes->filter(fn($c) => optional($c->filiere)->ecole_id === $ecoleChoisie->id)
+        : $classes;
 
-                $promotionOuverte     = null;
-                $anciennesPromotions  = collect();
-                $classesSansPromotion = collect();
+    $promotionsOuvertes   = collect();
+    $anciennesPromotions  = collect();
+    $classesSansPromotion = collect();
 
-                foreach ($classesEcole as $classe) {
-                    $promotion = $classe->promotion;
-                    if (!$promotion) {
-                        $classesSansPromotion->push($classe);
-                        continue;
-                    }
-                    if ($promotion->is_open) {
-                        if (!$promotionOuverte) {
-                            $promotionOuverte = ['promotion' => $promotion, 'classes' => collect()];
-                        }
-                        $promotionOuverte['classes']->push($classe);
-                    } else {
-                        if (!$anciennesPromotions->has($promotion->id)) {
-                            $anciennesPromotions->put($promotion->id, ['promotion' => $promotion, 'classes' => collect()]);
-                        }
-                        $anciennesPromotions->get($promotion->id)['classes']->push($classe);
-                    }
-                }
-            @endphp
+    foreach ($classesEcole as $classe) {
+        $promotion = $classe->promotion;
+
+        if (!$promotion) {
+            $classesSansPromotion->push($classe);
+            continue;
+        }
+
+        if ($promotion->is_open && $classe->is_open) {
+    // promotion ouverte ET classe ouverte
+    if (!$promotionsOuvertes->has($promotion->id)) {
+        $promotionsOuvertes->put($promotion->id, ['promotion' => $promotion, 'classes' => collect()]);
+    }
+    $promotionsOuvertes->get($promotion->id)['classes']->push($classe);
+} else {
+    // promotion fermée OU classe fermée → anciennes promotions
+    if (!$anciennesPromotions->has($promotion->id)) {
+        $anciennesPromotions->put($promotion->id, ['promotion' => $promotion, 'classes' => collect()]);
+    }
+    $anciennesPromotions->get($promotion->id)['classes']->push($classe);
+}
+    }
+
+    // la promotion la plus récente en premier
+    $promotionsOuvertes = $promotionsOuvertes->sortByDesc(fn($g) => (string) $g['promotion']->annee_debut);
+@endphp
 
             <div x-show="open" x-transition class="mt-3">
                 <button @click="selectedClasseId = ''; submitFilters()"
@@ -270,7 +277,7 @@
                         </button>
 
                         <div x-show="anciennesOpen" x-transition class="mt-2 pl-3 space-y-2">
-                            @foreach ($anciennesPromotions as $promotionId => $promoData)
+                            @foreach ($anciennesPromotions->sortBy(fn ($p) => $p['promotion']->closed_at ?? \Carbon\Carbon::createFromTimestamp(0)) as $promotionId => $promoData)
                                 <div x-data="{ promoOpen: false }">
                                     <button @click="promoOpen = !promoOpen"
                                             class="w-full text-left font-semibold text-xs px-2 py-1.5 border-l-4 border-gray-300 rounded-r-lg transition-all duration-200 flex items-center justify-between bg-gray-50 text-gray-600 hover:bg-gray-100">
@@ -279,6 +286,9 @@
                                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
                                             </svg>
                                             {{ $promoData['promotion']->nom }}
+                                            @if($promoData['promotion']->is_open)
+                                                <span class="ml-1 text-[8px] font-semibold text-red-600">(classes fermées)</span>
+                                            @endif
                                         </span>
                                         <span class="bg-gray-400 text-white text-xs font-semibold px-1.5 py-0.5 rounded-full">
                                             {{ $promoData['classes']->count() }} {{ $promoData['classes']->count() > 1 ? 'classes' : 'classe' }}
@@ -287,16 +297,16 @@
                                     <div x-show="promoOpen" x-transition class="mt-1 ml-1">
                                         <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2">
                                             @foreach ($promoData['classes'] as $classe)
-@php
-    $auditeursCount = $classe->auditeurs()
-        ->where(function($q) {
-            $q->whereDoesntHave('recrutement')
-              ->orWhereHas('recrutement', function($q) {
-                  $q->where('etape', '!=', 1);
-              });
-        })
-        ->count();
-@endphp                                                <button @click="selectedClasseId = '{{ $classe->id }}'; submitFilters()"
+                                                    @php
+                                                        $auditeursCount = $classe->auditeurs()
+                                                            ->where(function($q) {
+                                                                $q->whereDoesntHave('recrutement')
+                                                                ->orWhereHas('recrutement', function($q) {
+                                                                    $q->where('etape', '!=', 1);
+                                                                });
+                                                            })
+                                                            ->count();
+                                                    @endphp                                                <button @click="selectedClasseId = '{{ $classe->id }}'; submitFilters()"
                                                         :class="selectedClasseId == '{{ $classe->id }}' ? 'border-[#b31c79] bg-purple-50 shadow-lg' : 'border-gray-200 bg-white'"
                                                         class="flex items-center justify-between border-2 rounded-lg py-2 px-2 hover:bg-purple-50 hover:shadow-md transition-all duration-200 w-full">
                                                     <div class="flex items-center">
@@ -317,7 +327,7 @@
                 @endif
 
                 {{-- Promotion Ouverte --}}
-                @if($promotionOuverte)
+                @foreach($promotionsOuvertes as $promotionOuverte)
                     <div class="mt-3 mb-2">
                         <div class="font-bold text-xs px-2 py-2 border-l-4 border-[#b31c79] rounded-r-lg bg-purple-100 text-purple-900 flex items-center justify-between">
                             <span class="flex items-center">
@@ -330,7 +340,7 @@
                         </div>
                         <div class="mt-2">
                             <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2">
-                                @foreach ($promotionOuverte['classes'] as $classe)
+                                @foreach ($promotionOuverte['classes'] as $classe) 
 @php
     $auditeursCount = $classe->auditeurs()
         ->where(function($q) {
@@ -355,7 +365,7 @@
                             </div>
                         </div>
                     </div>
-                @endif
+                @endforeach
 
                 {{-- Classes sans promotion --}}
                 @if($classesSansPromotion->isNotEmpty())

@@ -31,6 +31,7 @@ class Promotion extends Model
 
      protected $casts = [
         'is_open' => 'boolean',
+        'closed_at' => 'datetime',
     ];
 
     // Création automatique de num_promo et des classes

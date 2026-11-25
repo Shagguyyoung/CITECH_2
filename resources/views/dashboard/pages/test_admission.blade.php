@@ -203,28 +203,35 @@
                     ? $classes->filter(fn($c) => optional($c->filiere)->ecole_id === $ecoleChoisie->id)
                     : $classes;
 
-                $promotionOuverte    = null;
+                $promotionsOuvertes  = collect();
                 $anciennesPromotions = collect();
                 $classesSansPromo    = collect();
 
                 foreach ($classesEcole as $classe) {
                     $promo = $classe->promotion;
+
                     if (!$promo) {
                         $classesSansPromo->push($classe);
                         continue;
                     }
-                    if ($promo->is_open) {
-                        if (!$promotionOuverte) {
-                            $promotionOuverte = ['promotion' => $promo, 'classes' => collect()];
+
+                    if ($promo->is_open && $classe->is_open) {
+                        // promotion ouverte ET classe ouverte
+                        if (!$promotionsOuvertes->has($promo->id)) {
+                            $promotionsOuvertes->put($promo->id, ['promotion' => $promo, 'classes' => collect()]);
                         }
-                        $promotionOuverte['classes']->push($classe);
+                        $promotionsOuvertes->get($promo->id)['classes']->push($classe);
                     } else {
+                        // promotion fermée OU classe fermée → anciennes promotions
                         if (!$anciennesPromotions->has($promo->id)) {
                             $anciennesPromotions->put($promo->id, ['promotion' => $promo, 'classes' => collect()]);
                         }
                         $anciennesPromotions->get($promo->id)['classes']->push($classe);
                     }
                 }
+
+                // la promotion la plus récente en premier
+                $promotionsOuvertes = $promotionsOuvertes->sortByDesc(fn($g) => (string) $g['promotion']->annee_debut);
             @endphp
 
             <div x-show="open" x-transition class="mt-2">
@@ -256,7 +263,7 @@
                         </button>
 
                         <div x-show="anciennesOpen" x-transition class="mt-1 pl-2 space-y-1.5">
-                            @foreach ($anciennesPromotions as $promotionId => $promoData)
+                            @foreach ($anciennesPromotions->sortBy(fn ($p) => $p['promotion']->closed_at ?? \Carbon\Carbon::createFromTimestamp(0)) as $promotionId => $promoData)
                                 <div x-data="{ promoOpen: false }">
                                     <button @click="promoOpen = !promoOpen"
                                             class="w-full text-left font-semibold text-xs px-2 py-1 border-l-4 border-gray-300 rounded-r-lg flex items-center justify-between bg-gray-50 text-gray-600 hover:bg-gray-100 transition-all">
@@ -265,6 +272,9 @@
                                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
                                             </svg>
                                             {{ $promoData['promotion']->nom }}
+                                            @if($promoData['promotion']->is_open)
+                                                <span class="ml-1 text-[9px] font-semibold text-red-600">(classes fermées)</span>
+                                            @endif
                                         </span>
                                         <span class="bg-gray-400 text-white text-[9px] font-semibold px-1.5 py-0.5 rounded-full">
                                             {{ $promoData['classes']->count() }} {{ $promoData['classes']->count() > 1 ? 'classes' : 'classe' }}
@@ -300,7 +310,7 @@
                 @endif
 
                 {{-- Promotion Ouverte --}}
-                @if($promotionOuverte)
+                @foreach($promotionsOuvertes as $promotionOuverte)
                     <div class="mb-2">
                         <div class="font-bold text-xs px-2 py-1.5 border-l-4 border-[#b31c79] rounded-r-lg bg-purple-100 text-purple-900 flex items-center justify-between">
                             <span class="flex items-center">
@@ -340,7 +350,7 @@
                             </div>
                         </div>
                     </div>
-                @endif
+                @endforeach
 
                 {{-- Classes sans promotion --}}
                 @if($classesSansPromo->isNotEmpty())

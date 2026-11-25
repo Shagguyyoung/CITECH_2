@@ -205,33 +205,38 @@
             </div>
 
             @php
-                $classesEcole = $ecoleChoisie
-                    ? $classes->filter(fn($c) => optional($c->filiere)->ecole_id === $ecoleChoisie->id)
-                    : $classes;
+    $classesEcole = $ecoleChoisie
+        ? $classes->filter(fn($c) => optional($c->filiere)->ecole_id === $ecoleChoisie->id)
+        : $classes;
 
-                $promotionOuverte     = null;
-                $anciennesPromotions  = collect();
-                $classesSansPromotion = collect();
+    $promotionsOuvertes   = collect();
+    $anciennesPromotions  = collect();
+    $classesSansPromotion = collect();
 
-                foreach ($classesEcole as $classe) {
-                    $promotion = $classe->promotion;
-                    if (!$promotion) {
-                        $classesSansPromotion->push($classe);
-                        continue;
-                    }
-                    if ($promotion->is_open) {
-                        if (!$promotionOuverte) {
-                            $promotionOuverte = ['promotion' => $promotion, 'classes' => collect()];
-                        }
-                        $promotionOuverte['classes']->push($classe);
-                    } else {
-                        if (!$anciennesPromotions->has($promotion->id)) {
-                            $anciennesPromotions->put($promotion->id, ['promotion' => $promotion, 'classes' => collect()]);
-                        }
-                        $anciennesPromotions->get($promotion->id)['classes']->push($classe);
-                    }
-                }
-            @endphp
+    foreach ($classesEcole as $classe) {
+        $promotion = $classe->promotion;
+        if (!$promotion) {
+            $classesSansPromotion->push($classe);
+            continue;
+        }
+        if ($promotion->is_open && $classe->is_open) {
+    // promotion ouverte ET classe ouverte
+    if (!$promotionsOuvertes->has($promotion->id)) {
+        $promotionsOuvertes->put($promotion->id, ['promotion' => $promotion, 'classes' => collect()]);
+    }
+    $promotionsOuvertes->get($promotion->id)['classes']->push($classe);
+} else {
+    // promotion fermée OU classe fermée → anciennes promotions
+    if (!$anciennesPromotions->has($promotion->id)) {
+        $anciennesPromotions->put($promotion->id, ['promotion' => $promotion, 'classes' => collect()]);
+    }
+    $anciennesPromotions->get($promotion->id)['classes']->push($classe);
+}
+    }
+
+    // la promotion la plus récente en premier
+    $promotionsOuvertes = $promotionsOuvertes->sortByDesc(fn($g) => (string) $g['promotion']->annee_debut);
+@endphp
 
             <div x-show="open" x-transition class="mt-2">
 
@@ -271,6 +276,9 @@
                                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
                                             </svg>
                                             {{ $promoData['promotion']->nom }}
+                                            @if($promoData['promotion']->is_open)
+                                                <span class="ml-1 text-[8px] font-semibold text-red-600">(classes fermées)</span>
+                                            @endif
                                         </span>
                                         <span class="bg-gray-400 text-white text-[9px] font-semibold px-1.5 py-0.5 rounded-full">
                                             {{ $promoData['classes']->count() }} {{ $promoData['classes']->count() > 1 ? 'classes' : 'classe' }}
@@ -279,19 +287,19 @@
                                     <div x-show="promoOpen" x-transition class="mt-1 ml-1">
                                         <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-1.5">
                                             @foreach ($promoData['classes'] as $classe)
-                                               @php
-    $auditeursCount = $classe->auditeurs()
-        ->whereHas('admission', fn($q) =>
-            $q->where(fn($sub) =>
-                $sub->whereIn('Dec_co', [1, 2])->orWhere('decision', 1)
-            )
-        )
-        ->where(function($q) {
-            $q->where('etape', '!=', 1)
-              ->orWhereNull('etape');
-        })
-        ->count();
-@endphp
+                                                    @php
+                                            $auditeursCount = $classe->auditeurs()
+                                                ->whereHas('admission', fn($q) =>
+                                                    $q->where(fn($sub) =>
+                                                        $sub->whereIn('Dec_co', [1, 2])->orWhere('decision', 1)
+                                                    )
+                                                )
+                                                ->where(function($q) {
+                                                    $q->where('etape', '!=', 1)
+                                                    ->orWhereNull('etape');
+                                                })
+                                                ->count();
+                                        @endphp
                                                 <button @click="selectedClasseId = '{{ $classe->id }}'; submitFilters()"
                                                         :class="selectedClasseId == '{{ $classe->id }}' ? 'border-[#b31c79] bg-purple-50 shadow' : 'border-gray-200 bg-white'"
                                                         class="flex items-center justify-between border rounded-lg py-1.5 px-2 hover:bg-purple-50 hover:shadow transition-all w-full">
@@ -313,7 +321,7 @@
                 @endif
 
                 {{-- Promotion Ouverte --}}
-                @if($promotionOuverte)
+                @foreach($promotionsOuvertes as $promotionOuverte)
                     <div class="mb-2">
                         <div class="font-bold text-xs px-2 py-1.5 border-l-4 border-[#b31c79] rounded-r-lg bg-purple-100 text-purple-900 flex items-center justify-between">
                             <span class="flex items-center">
@@ -355,7 +363,7 @@
                             </div>
                         </div>
                     </div>
-                @endif
+                @endforeach
 
                 {{-- Classes sans promotion --}}
                 @if($classesSansPromotion->isNotEmpty())

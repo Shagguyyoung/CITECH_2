@@ -17,6 +17,7 @@ class Classe extends Model
         'niveau',
         'numero_classe',
         'nom',
+        'is_open',
     ];
 
     /**

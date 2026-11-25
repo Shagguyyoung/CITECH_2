@@ -8,13 +8,11 @@
     $classes      = $classes      ?? collect();
     $ecoleChoisie = $ecoleChoisie ?? null;
 
-    // ── Filtrage selon l'école choisie ────────────────────────────────────────
     $classesEcole = $ecoleChoisie
         ? $classes->filter(fn($c) => optional($c->filiere)->ecole_id === $ecoleChoisie->id)
         : $classes;
 
-    // ── Répartition promotion ouverte / anciennes / sans promotion ────────────
-    $promotionOuverte     = null;
+    $promotionsOuvertes   = collect();
     $anciennesPromotions  = collect();
     $classesSansPromotion = collect();
 
@@ -26,21 +24,23 @@
             continue;
         }
 
-        if ($promotion->is_open) {
-            if (!$promotionOuverte) {
-                $promotionOuverte = ['promotion' => $promotion, 'classes' => collect()];
+        if ($promotion->is_open && $classe->is_open) {
+            if (!$promotionsOuvertes->has($promotion->id)) {
+                $promotionsOuvertes->put($promotion->id, ['promotion' => $promotion, 'classes' => collect()]);
             }
-            $promotionOuverte['classes']->push($classe);
+            $promotionsOuvertes->get($promotion->id)['classes']->push($classe);
         } else {
             if (!$anciennesPromotions->has($promotion->id)) {
-                $anciennesPromotions->put($promotion->id, [
-                    'promotion' => $promotion,
-                    'classes'   => collect(),
-                ]);
+                $anciennesPromotions->put($promotion->id, ['promotion' => $promotion, 'classes' => collect()]);
             }
             $anciennesPromotions->get($promotion->id)['classes']->push($classe);
         }
     }
+
+    $promotionsOuvertes = $promotionsOuvertes->sortByDesc(fn($g) => (string) $g['promotion']->annee_debut);
+
+    // Classes où l'on peut réinscrire : classe ouverte ET promotion ouverte
+    $classesReinscription = $classesEcole->filter(fn($c) => $c->is_open && optional($c->promotion)->is_open);
 @endphp
 
 <div x-data="reinscriptionApp({
@@ -224,6 +224,9 @@
                                                       stroke-width="2" d="M9 5l7 7-7 7"/>
                                             </svg>
                                             {{ $promoData['promotion']->nom }}
+                                            @if($promoData['promotion']->is_open)
+                                                <span class="ml-1 text-[7px] font-semibold text-red-600">(classes fermées)</span>
+                                            @endif
                                         </span>
                                         <span class="bg-gray-400 text-white text-[7px] font-semibold
                                                      px-1 py-0.5 rounded-full">
@@ -272,7 +275,7 @@
                 @endif
 
                 {{-- ── Promotion Ouverte ── --}}
-                @if($promotionOuverte)
+                @foreach($promotionsOuvertes as $promotionOuverte) 
                     <div class="mt-2 mb-2">
                         <div class="font-semibold text-[10px] px-2 py-1 border-l-2 border-[#b31c79]
                                     rounded-r-lg bg-purple-100 text-purple-900 flex items-center justify-between">
@@ -320,7 +323,7 @@
                             </div>
                         </div>
                     </div>
-                @endif
+                @endforeach
 
                 {{-- ── Classes sans promotion ── --}}
                 @if($classesSansPromotion->isNotEmpty())
@@ -516,9 +519,9 @@
                                                 required
                                                 :disabled="isSubmitting"
                                                 class="border border-gray-200 rounded px-1.5 py-1 text-[8px]
-                                                       focus:outline-none focus:border-[#b31c79] w-24">
+                                                    focus:outline-none focus:border-[#b31c79] w-24">
                                             <option value="">Choisir...</option>
-                                            @foreach($classesEcole as $cls)
+                                            @foreach($classes as $cls)
                                                 <option value="{{ $cls->id }}">{{ $cls->nom }}</option>
                                             @endforeach
                                         </select>

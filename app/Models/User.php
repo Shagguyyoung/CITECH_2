@@ -10,7 +10,7 @@ use Illuminate\Notifications\Notifiable;
 class User extends Authenticatable
 {
     use HasFactory, Notifiable;
-
+    protected $primaryKey = 'ids';
     protected $fillable = [
         'nom',
         'prenom',
@@ -38,8 +38,7 @@ class User extends Authenticatable
     // Relation avec les rôles (table pivot user_role)
     public function roles()
     {
-        return $this->belongsToMany(Role::class, 'user_role')
-                    ->withTimestamps();
+        return $this->belongsToMany(Role::class, 'user_role', 'user_id', 'role_id');
     }
 
     // Accesseur pour obtenir tous les rôles sous forme de chaîne

@@ -14,6 +14,7 @@
         "stevebauman/location": "^7.6"
     },
     "require-dev": {
+        "barryvdh/laravel-debugbar": "^4.4",
         "fakerphp/faker": "^1.23",
         "laravel/pail": "^1.2.2",
         "laravel/pint": "^1.24",
@@ -86,4 +87,7 @@
     },
     "minimum-stability": "stable",
     "prefer-stable": true
+
+
+    
 }

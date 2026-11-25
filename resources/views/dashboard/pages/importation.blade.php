@@ -255,7 +255,7 @@
                         <!-- ── Type d'importation ── -->
                         <div class="mb-4">
                             <label class="block text-sm font-bold text-gray-700 mb-2">Type d'importation</label>
-                            <div class="grid grid-cols-3 gap-2">
+                            <div class="grid grid-cols-4 gap-2">
 
                                 <!-- Recrutement -->
                                 <label class="relative flex flex-col items-center p-2 border-2 border-gray-100 rounded-lg cursor-pointer hover:bg-gray-50 transition-colors [&:has(input:checked)]:border-[#b31c79] [&:has(input:checked)]:bg-purple-50 group">
@@ -276,6 +276,13 @@
                                     <input type="radio" name="type_import" value="report" class="sr-only">
                                     <i class="fas fa-clock text-gray-400 group-[&:has(input:checked)]:text-[#b31c79] mb-1 text-sm"></i>
                                     <span class="text-xs font-bold text-gray-600 group-[&:has(input:checked)]:text-[#b31c79] text-center leading-tight">Report</span>
+                                </label>
+
+                                <!-- Abandon -->
+                                <label class="relative flex flex-col items-center p-2 border-2 border-gray-100 rounded-lg cursor-pointer hover:bg-gray-50 transition-colors [&:has(input:checked)]:border-[#b31c79] [&:has(input:checked)]:bg-purple-50 group">
+                                    <input type="radio" name="type_import" value="abandon" class="sr-only">
+                                    <i class="fas fa-user-slash text-gray-400 group-[&:has(input:checked)]:text-[#b31c79] mb-1 text-sm"></i>
+                                    <span class="text-xs font-bold text-gray-600 group-[&:has(input:checked)]:text-[#b31c79] text-center leading-tight">Abandon</span>
                                 </label>
 
                             </div>
@@ -367,6 +374,15 @@ document.addEventListener('DOMContentLoaded', function () {
             <p class="mt-1 text-orange-700 font-semibold flex items-center gap-1">
                 <i class="fas fa-info-circle"></i>
                 Si le matricule existe déjà, la ligne sera ignorée.
+            </p>
+        `,
+        abandon: `
+            <p><strong>Colonnes :</strong></p>
+            <p>A : Matricule &nbsp;·&nbsp; B : Mot de passe &nbsp;·&nbsp; C : Nom</p>
+            <p>D : Prénoms &nbsp;·&nbsp; E : Ville &nbsp;·&nbsp; F : Téléphone &nbsp;·&nbsp; G : Email</p>
+            <p class="mt-1 text-red-700 font-semibold flex items-center gap-1">
+                <i class="fas fa-exclamation-triangle"></i>
+                Les auditeurs seront importés avec le statut Abandon (État = 1).
             </p>
         `,
     };

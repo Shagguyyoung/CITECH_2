@@ -40,6 +40,7 @@ public function login(Request $request)
             'login' => 'Email ou mot de passe incorrect'
         ]);
     }
+    
 
     // 🔥 Regénération session
     $request->session()->regenerate();

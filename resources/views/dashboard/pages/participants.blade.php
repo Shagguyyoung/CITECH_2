@@ -635,7 +635,7 @@ function openEditParticipantModal(participant) {
 
 function openDeleteParticipantModal(id, name) {
     document.getElementById('deleteParticipantName').textContent = '"' + name + '"';
-    document.getElementById('deleteParticipantForm').action = '/participant/' + id;
+    document.getElementById('deleteParticipantForm').action = "{{ route('participant.destroy', ':id') }}".replace(':id', id);
     document.getElementById('modalDeleteParticipant').classList.remove('hidden');
 }
 

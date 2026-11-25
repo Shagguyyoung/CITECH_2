@@ -17,6 +17,7 @@ return new class extends Migration
             $table->string('lieu', 255);
             $table->string('lien_1', 255);
             $table->string('lien_2', 255);
+            $table->string('lien_3', 255);
             $table->timestamps();
         });
     }

@@ -1,44 +1,44 @@
 @extends('dashboard.layouts.dashboard')
-
+ 
 @section('title', 'Prospects')
-
+ 
 @section('content')
-
+ 
 @php
     // Sécurisation des variables
     $classes = $classes ?? collect();
     $ecoleChoisie = $ecoleChoisie ?? null;
-
+ 
     // Filtrage selon l'école
     $classesEcole = $ecoleChoisie
         ? $classes->filter(fn($classe) => optional($classe->filiere)->ecole_id === $ecoleChoisie->id)
         : $classes;
-
-    // Séparer promotion ouverte et anciennes promotions
-    $promotionOuverte = null;
+ 
+    // Séparer promotions ouvertes et anciennes promotions
+    $promotionsOuvertes = collect();
     $anciennesPromotions = collect();
     $classesSansPromotion = collect();
-
+ 
     foreach ($classesEcole as $classe) {
         $promotion = $classe->promotion;
-
+ 
         if (!$promotion) {
             // Classes sans promotion
             $classesSansPromotion->push($classe);
             continue;
         }
-
-        if ($promotion->is_open) {
-            // Promotion ouverte
-            if (!$promotionOuverte) {
-                $promotionOuverte = [
+ 
+        if ($promotion->is_open && $classe->is_open) {
+            // promotion ouverte ET classe ouverte
+            if (!$promotionsOuvertes->has($promotion->id)) {
+                $promotionsOuvertes->put($promotion->id, [
                     'promotion' => $promotion,
                     'classes' => collect()
-                ];
+                ]);
             }
-            $promotionOuverte['classes']->push($classe);
+            $promotionsOuvertes->get($promotion->id)['classes']->push($classe);
         } else {
-            // Anciennes promotions
+            // promotion fermée OU classe fermée → anciennes promotions
             if (!$anciennesPromotions->has($promotion->id)) {
                 $anciennesPromotions->put($promotion->id, [
                     'promotion' => $promotion,
@@ -48,19 +48,30 @@
             $anciennesPromotions->get($promotion->id)['classes']->push($classe);
         }
     }
+ 
+    // la promotion la plus récente en premier
+    $promotionsOuvertes = $promotionsOuvertes->sortByDesc(fn($g) => (string) $g['promotion']->annee_debut);
+ 
+    // l'accordéon s'ouvre tout seul si la classe sélectionnée s'y trouve
+    $ancienneActive = $anciennesPromotions->contains(
+        fn($g) => $g['classes']->contains('id', (int) request('classe_id'))
+    );
+ 
+    // Classes où l'on peut réinscrire : classe ouverte ET promotion ouverte
+    $classesReinscription = $classesEcole->filter(fn($c) => $c->is_open && optional($c->promotion)->is_open);
 @endphp
-
+ 
 <div x-data="prospereApp({
     selectedClasseId: '{{ request('classe_id') }}',
     searchTerm: '{{ request('search') }}'
 })" class="p-2 space-y-2 bg-gray-50 min-h-screen">
-
+ 
     <form id="filterForm" action="{{ url()->current() }}" method="GET" class="hidden">
         <input type="hidden" name="ecole" value="{{ $ecoleId }}">
         <input type="hidden" name="classe_id" :value="selectedClasseId">
         <input type="hidden" name="search" :value="searchTerm">
     </form>
-
+ 
     {{-- NOTIFICATION TOAST RÉDUIT --}}
     <div x-show="showToast"
          x-transition
@@ -82,7 +93,7 @@
             </button>
         </div>
     </div>
-
+ 
     {{-- HEADER RÉDUIT --}}
     <div class="bg-gradient-to-r from-[#b31c79] via-[#9c1863] to-[#b31c79] rounded-xl shadow-lg p-3">
         <div class="flex items-center justify-between">
@@ -117,10 +128,10 @@
             </div>
         </div>
     </div>
-
+ 
     {{-- CARTE PRINCIPALE RÉDUITE --}}
     <div class="bg-white rounded-xl shadow-lg overflow-hidden border-t-2 border-[#b31c79]">
-
+ 
         {{-- BARRE RECHERCHE RÉDUITE --}}
         <div class="px-3 py-2 border-b bg-gray-50 flex items-center gap-2">
             <div class="relative flex-1">
@@ -145,10 +156,10 @@
                 <span>Reset</span>
             </button>
         </div>
-
+ 
         {{-- FILTRES CLASSE / PROMOTION RÉDUITS --}}
         <div x-data="{ open: {{ request('classe_id') ? 'true' : 'false' }} }" class="border-b px-3 py-2 bg-gray-50/50">
-
+ 
             <div class="flex justify-between items-center cursor-pointer" @click="open = !open">
                 <h3 class="text-xs font-bold text-gray-800 flex items-center">
                     <svg class="w-3.5 h-3.5 mr-1 text-[#b31c79]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -160,9 +171,9 @@
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
                 </svg>
             </div>
-
+ 
             <div x-show="open" x-transition class="mt-2">
-
+ 
                 {{-- Bouton Tous les prospects --}}
                 <button @click="selectedClasseId = ''; submitFilters()"
                         :class="!selectedClasseId ? 'bg-[#b31c79] text-white shadow' : 'bg-gray-200 text-gray-700'"
@@ -172,10 +183,10 @@
                     </svg>
                     Tous les prospects
                 </button>
-
+ 
                 {{-- Accordéon Anciennes Promotions --}}
                 @if($anciennesPromotions->isNotEmpty())
-                    <div class="mb-3" x-data="{ anciennesOpen: false }">
+                    <div class="mb-3" x-data="{ anciennesOpen: {{ $ancienneActive ? 'true' : 'false' }} }">
                         <button @click="anciennesOpen = !anciennesOpen"
                                 class="w-full text-left font-semibold text-[10px] px-2 py-1.5 border-l-2 border-gray-400 rounded-r-lg flex items-center justify-between bg-gray-100 text-gray-700 hover:bg-gray-200">
                             <span class="flex items-center">
@@ -188,13 +199,16 @@
                                 {{ $anciennesPromotions->count() }}
                             </span>
                         </button>
-
+ 
                         <div x-show="anciennesOpen"
                              x-transition
                              class="mt-1 pl-2 space-y-2">
-
+ 
                             @foreach ($anciennesPromotions as $promotionId => $promoData)
-                                <div x-data="{ promoOpen: false }">
+                                @php
+                                    $contientActive = $promoData['classes']->contains('id', (int) request('classe_id'));
+                                @endphp
+                                <div x-data="{ promoOpen: {{ $contientActive ? 'true' : 'false' }} }">
                                     <button @click="promoOpen = !promoOpen"
                                             class="w-full text-left font-medium text-[10px] px-2 py-1 border-l-2 border-gray-300 rounded-r-lg flex items-center justify-between bg-gray-50 text-gray-600 hover:bg-gray-100">
                                         <span class="flex items-center">
@@ -202,12 +216,15 @@
                                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
                                             </svg>
                                             {{ $promoData['promotion']->nom }}
+                                            @if($promoData['promotion']->is_open)
+                                                <span class="ml-1 text-[8px] font-semibold text-red-600">(classes fermées)</span>
+                                            @endif
                                         </span>
                                         <span class="bg-gray-400 text-white text-[7px] font-semibold px-1 py-0.5 rounded-full">
                                             {{ $promoData['classes']->count() }}
                                         </span>
                                     </button>
-
+ 
                                     <div x-show="promoOpen"
                                          x-transition
                                          class="mt-1 ml-2">
@@ -234,9 +251,9 @@
                         </div>
                     </div>
                 @endif
-
-                {{-- Promotion Ouverte --}}
-                @if($promotionOuverte)
+ 
+                {{-- Promotions Ouvertes --}}
+                @foreach($promotionsOuvertes as $promotionOuverte)
                     <div class="mt-2 mb-2">
                         <div class="font-semibold text-[10px] px-2 py-1 border-l-2 border-[#b31c79] rounded-r-lg bg-purple-100 text-purple-900 flex items-center justify-between">
                             <span class="flex items-center">
@@ -267,8 +284,8 @@
                             </div>
                         </div>
                     </div>
-                @endif
-
+                @endforeach
+ 
                 {{-- Classes sans promotion --}}
                 @if($classesSansPromotion->isNotEmpty())
                     <div class="mt-3 mb-1">
@@ -296,7 +313,7 @@
                 @endif
             </div>
         </div>
-
+ 
         {{-- COMPTEUR RÉSULTATS RÉDUIT --}}
         <div id="ajax-counter-container" class="px-3 py-1.5 bg-purple-50 border-b flex justify-between items-center">
             <p class="text-[10px] font-semibold text-gray-700 flex items-center">
@@ -313,11 +330,11 @@
                     <i class="fas fa-times-circle mr-0.5 text-[8px]"></i> Reset
                 </a>
             @endif
-
+ 
             {{-- DATA SYNC --}}
             <script id="ajax-auditeurs-data" type="application/json">@json($auditeurs instanceof \Illuminate\Pagination\LengthAwarePaginator ? $auditeurs->items() : $auditeurs)</script>
         </div>
-
+ 
         {{-- TABLEAU AUDITEURS RÉDUIT --}}
         <div id="ajax-table-container" class="overflow-x-auto">
             <table class="min-w-full text-[9px]">
@@ -358,27 +375,27 @@
                                     <span class="truncate" title="{{ $auditeur->mail }}">{{ $auditeur->mail ?? 'N/A' }}</span>
                                 </div>
                             </td>
-
+ 
                             {{-- RÉINSCRIPTION RÉDUITE --}}
                             <td class="px-1.5 py-1">
                                 <form action="{{ route('auditeur.Prospere', ['id' => $auditeur->id_auditeur]) }}"
                                       method="POST"
                                       @submit.prevent="submitReinscription($event, {{ json_encode($auditeur) }})">
                                     @csrf
-
+ 
                                     <div class="flex items-center gap-1">
                                         <select name="classe_id"
                                                 required
                                                 :disabled="isSubmitting"
                                                 class="border border-gray-200 rounded px-1 py-0.5 text-[8px] focus:outline-none focus:border-[#b31c79] w-24">
                                             <option value="">Choisir</option>
-                                            @foreach ($classesEcole as $classe)
+                                            @foreach ($classesReinscription as $classe)
                                                 <option value="{{ $classe->id }}">
                                                     {{ $classe->nom }}
                                                 </option>
                                             @endforeach
                                         </select>
-
+ 
                                         <button type="submit"
                                                 :disabled="isSubmitting"
                                                 class="bg-green-600 hover:bg-green-700 disabled:bg-gray-400 text-white px-1.5 py-0.5 rounded text-[8px] font-medium flex items-center gap-0.5 whitespace-nowrap">
@@ -408,7 +425,7 @@
                 </tbody>
             </table>
         </div>
-
+ 
         {{-- Pagination --}}
         <div id="ajax-pagination-container">
             @if(!request('classe_id'))
@@ -419,11 +436,11 @@
                 </div>
             @endif
         </div>
-
+ 
     </div>
-
+ 
 </div>
-
+ 
 <script>
 function prospereApp(config) {
     return {
@@ -434,7 +451,7 @@ function prospereApp(config) {
         isSubmitting: false,
         showToast: false,
         toastMessage: '',
-
+ 
         /* -------------------- STATISTIQUES -------------------- */
         get stats() {
             const list = this.auditeurs;
@@ -443,77 +460,77 @@ function prospereApp(config) {
                 total: total
             };
         },
-
+ 
         /* -------------------- NOTIFICATION -------------------- */
         showNotification(message, type = 'success') {
             this.toastMessage = message;
             this.showToast = true;
             setTimeout(() => { this.showToast = false; }, 3000);
         },
-
+ 
         /* -------------------- FILTRAGE -------------------- */
         submitFilters() {
             const url = new URL(window.location.href);
             url.searchParams.set('classe_id', this.selectedClasseId);
             url.searchParams.set('search', this.searchTerm);
             window.history.pushState({}, '', url);
-
+ 
             fetch(url.href, { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
                 .then(r => r.text())
                 .then(html => {
                     const parser = new DOMParser();
                     const doc = parser.parseFromString(html, 'text/html');
-
+ 
                     ['ajax-counter-container', 'ajax-table-container', 'ajax-pagination-container'].forEach(id => {
                         const newEl = doc.getElementById(id);
                         const curEl = document.getElementById(id);
                         if (newEl && curEl) curEl.innerHTML = newEl.innerHTML;
                     });
-
+ 
                     const dataEl = document.getElementById('ajax-auditeurs-data');
                     if (dataEl) this.auditeurs = JSON.parse(dataEl.textContent);
                 })
                 .catch(err => console.error('Erreur AJAX:', err));
         },
-
+ 
         filterRow(classes) {
             if (!this.selectedClasseId) return true;
             return classes.includes(Number(this.selectedClasseId));
         },
-
+ 
         get filteredAuditeurs() {
             return this.auditeurs;
         },
-
+ 
         /* -------------------- RÉINSCRIPTION -------------------- */
         async submitReinscription(event, auditeur) {
             if (this.isSubmitting) return;
-
+ 
             const form = event.target;
             const formData = new FormData(form);
-
+ 
             if (!formData.get('classe_id')) {
                 this.showNotification('Sélectionnez une classe', 'error');
                 return;
             }
-
+ 
             if (!confirm(`Réinscrire ${auditeur.nom} ${auditeur.prenoms} ?`)) {
                 return;
             }
-
+ 
             this.isSubmitting = true;
-
+ 
             try {
                 const response = await fetch(form.action, {
                     method: 'POST',
                     headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}', 'Accept': 'application/json' },
                     body: formData
                 });
-
+ 
                 if (response.ok) {
                     const result = await response.json();
                     this.showNotification('Réinscription réussie !', 'success');
-
+ 
                     setTimeout(() => {
                         this.auditeurs = this.auditeurs.filter(a => a.id_auditeur !== auditeur.id_auditeur);
                         this.updatePagination();
@@ -527,27 +544,27 @@ function prospereApp(config) {
                 this.isSubmitting = false;
             }
         },
-
+ 
         /* -------------------- EXPORT EXCEL -------------------- */
         exportExcel() {
             if (this.filteredAuditeurs.length === 0) {
                 this.showNotification('Aucune donnée', 'error');
                 return;
             }
-
+ 
             try {
                 const wb = XLSX.utils.book_new();
                 const ws_data = [
                     ["Matricule", "Centre", "Pays", "Nom", "Prénoms", "Téléphone", "Email"]
                 ];
-
+ 
                 this.filteredAuditeurs.forEach(a => {
                     ws_data.push([
                         a.Matricule || '', a.centre || '', a.pays_residence || '',
                         a.nom || '', a.prenoms || '', a.contact_tel || '', a.mail || ''
                     ]);
                 });
-
+ 
                 const ws = XLSX.utils.aoa_to_sheet(ws_data);
                 XLSX.utils.book_append_sheet(wb, ws, "Prospects");
                 XLSX.writeFile(wb, `Prospects_${new Date().toLocaleDateString('fr-FR').replace(/\//g, '-')}.xlsx`);
@@ -556,27 +573,27 @@ function prospereApp(config) {
                 this.showNotification('Erreur export Excel', 'error');
             }
         },
-
+ 
         /* -------------------- EXPORT PDF -------------------- */
         exportPDF() {
             if (this.filteredAuditeurs.length === 0) {
                 this.showNotification('Aucune donnée', 'error');
                 return;
             }
-
+ 
             try {
                 const { jsPDF } = window.jspdf;
                 const doc = new jsPDF('l', 'mm', 'a4');
                 doc.setFontSize(12);
                 doc.setTextColor(179, 28, 121);
                 doc.text('Liste des Prospects', 105, 10, { align: 'center' });
-
+ 
                 const columns = ["Matricule", "Centre", "Pays", "Nom", "Prénoms", "Téléphone", "Email"];
                 const rows = this.filteredAuditeurs.map(a => [
                     a.Matricule || 'N/A', a.centre || 'N/A', a.pays_residence || 'N/A',
                     a.nom || 'N/A', a.prenoms || 'N/A', a.contact_tel || 'N/A', a.mail || 'N/A'
                 ]);
-
+ 
                 doc.autoTable({
                     head: [columns],
                     body: rows,
@@ -584,14 +601,14 @@ function prospereApp(config) {
                     styles: { fontSize: 6, cellPadding: 1 },
                     headStyles: { fillColor: [179,28,121], fontSize: 6.5 }
                 });
-
+ 
                 doc.save(`Prospects_${new Date().toLocaleDateString('fr-FR').replace(/\//g,'-')}.pdf`);
                 this.showNotification('Export PDF réussi');
             } catch(err) {
                 this.showNotification('Erreur export PDF', 'error');
             }
         },
-
+ 
         /* -------------------- UTILITAIRES -------------------- */
         updatePagination() {
             const counterContainer = document.getElementById('ajax-counter-container');
@@ -602,7 +619,7 @@ function prospereApp(config) {
                 if (totalElement) totalElement.textContent = this.auditeurs.length;
             }
         },
-
+ 
         /* -------------------- INITIALISATION -------------------- */
         init() {
             this.$watch('showToast', (value) => {
@@ -612,12 +629,12 @@ function prospereApp(config) {
     }
 }
 </script>
-
+ 
 {{-- SCRIPTS EXTERNES POUR EXPORT --}}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.28/jspdf.plugin.autotable.min.js"></script>
-
+ 
 @push('styles')
 <style>
     [x-cloak] { display: none !important; }
@@ -628,5 +645,5 @@ function prospereApp(config) {
     .scale-\[0\.65\] nav { margin: -10px; }
 </style>
 @endpush
-
+ 
 @endsection

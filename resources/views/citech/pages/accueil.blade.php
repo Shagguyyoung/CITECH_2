@@ -1,4 +1,4 @@
-@extends('citech.layouts.app2')
+    @extends('citech.layouts.app2')
 
 @section('title', ($filiere->nom ?? 'Formation') )
 

@@ -157,7 +157,15 @@
                                         Lien 2
                                     </a>
                                 @endif
-                                @if(!$eve->lien_1 && !$eve->lien_2)
+                                @if($eve->lien_3)
+                                    @if($eve->lien_1 || $eve->lien_2) <span class="text-gray-300 text-xs">|</span> @endif
+                                    <a href="{{ $eve->lien_3 }}"
+                                       target="_blank"
+                                       class="text-xs text-[#b31c79] hover:underline">
+                                        Lien 3
+                                    </a>
+                                @endif
+                                @if(!$eve->lien_1 && !$eve->lien_2 && !$eve->lien_3)
                                     <span class="text-xs text-gray-400">—</span>
                                 @endif
                             </div>
@@ -237,6 +245,10 @@
                                 @if($eve->lien_1) <span class="text-gray-300 text-xs">|</span> @endif
                                 <a href="{{ $eve->lien_2 }}" target="_blank" class="text-xs text-[#b31c79] hover:underline">Lien 2</a>
                             @endif
+                            @if($eve->lien_3)
+                                @if($eve->lien_1 || $eve->lien_2) <span class="text-gray-300 text-xs">|</span> @endif
+                                <a href="{{ $eve->lien_3 }}" target="_blank" class="text-xs text-[#b31c79] hover:underline">Lien 3</a>
+                            @endif
                         </div>
                     </div>
                     <div class="flex gap-1 ml-2">
@@ -315,6 +327,16 @@
                         </label>
                         <input type="text" name="nom_eve" class="w-full border-2 border-gray-300 rounded-lg p-2 focus:outline-none focus:border-[#b31c79] text-sm" placeholder="ex: Conférence Tech 2025" required>
                     </div>
+
+                    <div>
+    <label class="block text-sm font-semibold text-gray-700 mb-1">
+        <svg class="w-4 h-4 inline mr-1 text-[#b31c79]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h7"/>
+        </svg>
+        Sous-titre
+    </label>
+    <input type="text" name="sous_titre" class="w-full border-2 border-gray-300 rounded-lg p-2 focus:outline-none focus:border-[#b31c79] text-sm" placeholder="ex: FINANCE • DATA SCIENCE • LOGISTIQUE">
+</div>
 
                     <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
     <div>
@@ -413,6 +435,11 @@
                         <input type="text" name="nom_eve" id="edit_nom_eve" class="w-full border-2 border-gray-300 rounded-lg p-2 focus:outline-none focus:border-[#b31c79] text-sm" required>
                     </div>
 
+                    <div>
+    <label class="block text-sm font-semibold text-gray-700 mb-1">Sous-titre</label>
+    <input type="text" name="sous_titre" id="edit_sous_titre" class="w-full border-2 border-gray-300 rounded-lg p-2 focus:outline-none focus:border-[#b31c79] text-sm" placeholder="ex: FINANCE • DATA SCIENCE • LOGISTIQUE">
+</div>
+
                     <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
     <div>
         <label class="block text-sm font-semibold text-gray-700 mb-1">Date *</label>
@@ -438,7 +465,7 @@
                         <input type="text" name="adresse" id="edit_adresse" class="w-full border-2 border-gray-300 rounded-lg p-2 focus:outline-none focus:border-[#b31c79] text-sm">
                     </div>
 
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                         <div>
                             <label class="block text-sm font-semibold text-gray-700 mb-1">Lien 1</label>
                             <input type="url" name="lien_1" id="edit_lien_1" class="w-full border-2 border-gray-300 rounded-lg p-2 focus:outline-none focus:border-[#b31c79] text-sm" placeholder="https://">
@@ -446,6 +473,10 @@
                         <div>
                             <label class="block text-sm font-semibold text-gray-700 mb-1">Lien 2</label>
                             <input type="url" name="lien_2" id="edit_lien_2" class="w-full border-2 border-gray-300 rounded-lg p-2 focus:outline-none focus:border-[#b31c79] text-sm" placeholder="https://">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-semibold text-gray-700 mb-1">Lien 3</label>
+                            <input type="url" name="lien_3" id="edit_lien_3" class="w-full border-2 border-gray-300 rounded-lg p-2 focus:outline-none focus:border-[#b31c79] text-sm" placeholder="https://">
                         </div>
                     </div>
                 </div>
@@ -540,11 +571,13 @@ document.addEventListener('DOMContentLoaded', () => {
 // Fonctions globales pour les modals
 function openEditModal(eve) {
     document.getElementById('edit_nom_eve').value = eve.nom_eve || '';
+    document.getElementById('edit_sous_titre').value = eve.sous_titre || '';
     document.getElementById('edit_contact').value = eve.contact || '';
     document.getElementById('edit_lieu').value = eve.lieu || '';
     document.getElementById('edit_adresse').value = eve.adresse || '';
     document.getElementById('edit_lien_1').value = eve.lien_1 || '';
     document.getElementById('edit_lien_2').value = eve.lien_2 || '';
+    document.getElementById('edit_lien_3').value = eve.lien_3 || '';
     document.getElementById('edit_date').value = eve.date ? eve.date.substring(0, 10) : '';
     document.getElementById('edit_heure').value = eve.heure ? eve.heure.substring(0, 5) : '18:00';
     document.getElementById('editForm').action = '/admin/evenements/' + eve.id;

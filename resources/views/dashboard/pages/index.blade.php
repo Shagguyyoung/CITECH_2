@@ -473,19 +473,17 @@
                     </a>
                 </div>
 
-                <!-- Barre de recherche et filtre classe -->
+                <!-- Filtre classes par promotion (promotions ouvertes en premier) -->
+                <div class="mt-2">
+                    @include('dashboard.partials.filtre-promotions', ['param' => 'classe_id', 'accent' => 'bg-[#b31c79] border-[#b31c79]'])
+                </div>
+
+                <!-- Barre de recherche -->
                 <form method="GET" class="mt-2 flex flex-wrap gap-2">
                     <input type="hidden" name="interval" value="{{ $interval }}">
                     <input type="hidden" name="ecole" value="{{ $ecoleId }}">
 
-                    <select name="classe_id" class="rounded-lg border-gray-300 text-xs focus:ring-[#b31c79] focus:border-[#b31c79] py-1 px-2 w-40">
-                        <option value="">Toutes les classes</option>
-                        @foreach($classes as $classe)
-                            <option value="{{ $classe->id }}" {{ request('classe_id') == $classe->id ? 'selected' : '' }}>
-                                {{ $classe->nom }}
-                            </option>
-                        @endforeach
-                    </select>
+                    <input type="hidden" name="classe_id" value="{{ request('classe_id') }}">
 
                     <input type="text" name="search" value="{{ request('search') }}"
                            placeholder="Rechercher un auditeur..."
@@ -586,19 +584,17 @@
                     </a>
                 </div>
 
-                <!-- Barre de recherche et filtre classe -->
+                <!-- Filtre classes par promotion (promotions ouvertes en premier) -->
+                <div class="mt-2">
+                    @include('dashboard.partials.filtre-promotions', ['param' => 'classe_id', 'accent' => 'bg-yellow-500 border-yellow-500'])
+                </div>
+
+                <!-- Barre de recherche -->
                 <form method="GET" class="mt-2 flex flex-wrap gap-2">
                     <input type="hidden" name="interval" value="{{ $interval }}">
                     <input type="hidden" name="ecole" value="{{ $ecoleId }}">
 
-                    <select name="classe_id" class="rounded-lg border-gray-300 text-xs focus:ring-yellow-500 focus:border-yellow-500 py-1 px-2 w-40">
-                        <option value="">Toutes les classes</option>
-                        @foreach($classes as $classe)
-                            <option value="{{ $classe->id }}" {{ request('classe_id') == $classe->id ? 'selected' : '' }}>
-                                {{ $classe->nom }}
-                            </option>
-                        @endforeach
-                    </select>
+                    <input type="hidden" name="classe_id" value="{{ request('classe_id') }}">
 
                     <input type="text" name="search" value="{{ request('search') }}"
                            placeholder="Rechercher un versement..."
@@ -702,19 +698,16 @@
 
                 <!-- Filtre pour le tableau RAC -->
                 <div class="px-4 py-2 border-b border-gray-200">
+                    <!-- Filtre classes par promotion (promotions ouvertes en premier) -->
+                    <div class="mb-2">
+                        @include('dashboard.partials.filtre-promotions', ['param' => 'classe_id_rac', 'accent' => 'bg-[#b31c79] border-[#b31c79]'])
+                    </div>
+
                     <form method="GET" class="flex flex-wrap items-center gap-2">
                         <input type="hidden" name="interval" value="{{ $interval }}">
                         <input type="hidden" name="ecole" value="{{ $ecoleId }}">
 
-                        <label class="text-xs font-medium text-gray-700">Classe :</label>
-                        <select name="classe_id_rac" onchange="this.form.submit()" class="rounded-lg border-gray-300 text-xs focus:ring-[#b31c79] focus:border-[#b31c79] py-1 px-2 w-32">
-                            <option value="">Toutes</option>
-                            @foreach($classes as $classe)
-                                <option value="{{ $classe->id }}" {{ request('classe_id_rac') == $classe->id ? 'selected' : '' }}>
-                                    {{ $classe->nom }}
-                                </option>
-                            @endforeach
-                        </select>
+                        <input type="hidden" name="classe_id_rac" value="{{ request('classe_id_rac') }}">
 
                         <input type="text" name="search_rac" value="{{ request('search_rac') }}"
                                placeholder="Rechercher un auditeur..."
@@ -796,19 +789,16 @@
 
                 <!-- Filtre pour le tableau SAFI -->
                 <div class="px-4 py-2 border-b border-gray-200">
+                    <!-- Filtre classes par promotion (promotions ouvertes en premier) -->
+                    <div class="mb-2">
+                        @include('dashboard.partials.filtre-promotions', ['param' => 'classe_id_safi', 'accent' => 'bg-yellow-500 border-yellow-500'])
+                    </div>
+
                     <form method="GET" class="flex flex-wrap items-center gap-2">
                         <input type="hidden" name="interval" value="{{ $interval }}">
                         <input type="hidden" name="ecole" value="{{ $ecoleId }}">
 
-                        <label class="text-xs font-medium text-gray-700">Classe :</label>
-                        <select name="classe_id_safi" onchange="this.form.submit()" class="rounded-lg border-gray-300 text-xs focus:ring-yellow-500 focus:border-yellow-500 py-1 px-2 w-32">
-                            <option value="">Toutes</option>
-                            @foreach($classes as $classe)
-                                <option value="{{ $classe->id }}" {{ request('classe_id_safi') == $classe->id ? 'selected' : '' }}>
-                                    {{ $classe->nom }}
-                                </option>
-                            @endforeach
-                        </select>
+                        <input type="hidden" name="classe_id_safi" value="{{ request('classe_id_safi') }}">
 
                         <input type="text" name="search_safi" value="{{ request('search_safi') }}"
                                placeholder="Rechercher un versement..."

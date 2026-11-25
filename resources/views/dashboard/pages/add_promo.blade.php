@@ -9,7 +9,7 @@
         <div class="flex flex-col md:flex-row md:items-center md:justify-between space-y-3 md:space-y-0">
             <div>
                 <h1 class="text-2xl font-bold text-white mb-1">Gestion des Promotions</h1>
-                <p class="text-white/80 text-sm">Gérer les promotions et leur statut d'ouverture</p>
+                <p class="text-white/80 text-sm">Gérer les promotions, leurs classes et leur statut d'ouverture</p>
             </div>
             <button id="openModal" class="bg-white hover:bg-gray-100 text-[#b31c79] px-4 py-2.5 rounded-lg flex items-center space-x-2 transition-all hover:scale-[1.02] shadow-md font-semibold text-sm">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -53,7 +53,14 @@
                     <tr class="hover:bg-gray-50 transition" data-id="{{ $promo->id }}">
                         <td class="px-3 py-2.5 text-gray-600">{{ $index + 1 }}</td>
                         <td class="px-3 py-2.5 font-semibold text-gray-800">{{ $promo->ecole->nom }}</td>
-                        <td class="px-3 py-2.5 text-gray-700">{{ $promo->nom }}</td>
+                        <td class="px-3 py-2.5 text-gray-700">
+                            {{ $promo->nom }}
+                            <button type="button"
+                                    class="toggle-panel ml-2 text-xs font-semibold text-[#b31c79] hover:underline"
+                                    data-promo="{{ $promo->id }}">
+                                Classes ({{ $promo->classes->count() }})
+                            </button>
+                        </td>
                         <td class="px-3 py-2.5">
                             <span class="inline-flex px-2 py-1 text-xs font-semibold rounded-full {{ $promo->type_rentree === 'normale' ? 'bg-blue-100 text-blue-800' : 'bg-purple-100 text-[#b31c79]' }}">
                                 {{ ucfirst($promo->type_rentree) }}
@@ -69,6 +76,31 @@
                                     </div>
                                 </label>
                                 <div class="toggle-message text-xs font-medium"></div>
+                            </div>
+                        </td>
+                    </tr>
+
+                    {{-- Ligne dépliable : classes de la promotion --}}
+                    <tr class="hidden bg-gray-50" data-classes-panel="{{ $promo->id }}">
+                        <td colspan="6" class="px-6 py-3">
+                            <div class="flex flex-wrap gap-2">
+                                @forelse($promo->classes->sortBy('nom') as $classe)
+                                    @php $ouverte = $promo->is_open && $classe->is_open; @endphp
+                                    <button type="button"
+                                        class="toggle-classe inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold border transition
+                                            {{ $ouverte ? 'bg-green-50 text-green-700 border-green-300' : 'bg-red-50 text-red-700 border-red-300' }}
+                                            {{ !$promo->is_open ? 'opacity-50 cursor-not-allowed' : '' }}"
+                                        data-id="{{ $classe->id }}"
+                                        {{ !$promo->is_open ? 'disabled' : '' }}
+                                        title="{{ !$promo->is_open ? "Ouvrez d'abord la promotion" : 'Cliquer pour ouvrir/fermer' }}">
+                                        <span class="classe-dot w-2 h-2 rounded-full {{ $ouverte ? 'bg-green-500' : 'bg-red-500' }}"></span>
+                                        <span>{{ $classe->nom }}</span>
+                                        <span class="classe-label font-normal">{{ $ouverte ? 'Ouverte' : 'Fermée' }}</span>
+                                    </button>
+                                @empty
+                                    <span class="text-xs text-gray-500">Aucune classe pour cette promotion</span>
+                                @endforelse
+                                <div class="classe-message w-full text-xs font-medium"></div>
                             </div>
                         </td>
                     </tr>
@@ -110,6 +142,35 @@
                     </label>
                 </div>
                 <div class="toggle-message text-xs font-medium text-center"></div>
+
+                <button type="button"
+                        class="toggle-panel mt-2 text-xs font-semibold text-[#b31c79] hover:underline"
+                        data-promo="{{ $promo->id }}">
+                    Classes ({{ $promo->classes->count() }})
+                </button>
+
+                {{-- Panneau dépliable : classes --}}
+                <div class="hidden mt-2" data-classes-panel="{{ $promo->id }}">
+                    <div class="flex flex-wrap gap-2">
+                        @forelse($promo->classes->sortBy('nom') as $classe)
+                            @php $ouverte = $promo->is_open && $classe->is_open; @endphp
+                            <button type="button"
+                                class="toggle-classe inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold border transition
+                                    {{ $ouverte ? 'bg-green-50 text-green-700 border-green-300' : 'bg-red-50 text-red-700 border-red-300' }}
+                                    {{ !$promo->is_open ? 'opacity-50 cursor-not-allowed' : '' }}"
+                                data-id="{{ $classe->id }}"
+                                {{ !$promo->is_open ? 'disabled' : '' }}
+                                title="{{ !$promo->is_open ? "Ouvrez d'abord la promotion" : 'Cliquer pour ouvrir/fermer' }}">
+                                <span class="classe-dot w-2 h-2 rounded-full {{ $ouverte ? 'bg-green-500' : 'bg-red-500' }}"></span>
+                                <span>{{ $classe->nom }}</span>
+                                <span class="classe-label font-normal">{{ $ouverte ? 'Ouverte' : 'Fermée' }}</span>
+                            </button>
+                        @empty
+                            <span class="text-xs text-gray-500">Aucune classe pour cette promotion</span>
+                        @endforelse
+                        <div class="classe-message w-full text-xs font-medium"></div>
+                    </div>
+                </div>
             </div>
             @empty
             <div class="p-6 text-center text-gray-500">
@@ -153,12 +214,12 @@
                             École *
                         </label>
                         <select name="ecole_id" id="ecoleSelect" class="w-full border-2 border-gray-300 rounded-lg p-2 text-sm focus:outline-none focus:border-[#b31c79]" required>
-                        <option value="">-- Sélectionner une école --</option>
-                        @foreach($ecoles as $ecole)
-                            <option value="{{ $ecole->id }}">{{ $ecole->nom }}</option>
-                        @endforeach
-                    </select>
-                </div>
+                            <option value="">-- Sélectionner une école --</option>
+                            @foreach($ecoles as $ecole)
+                                <option value="{{ $ecole->id }}">{{ $ecole->nom }}</option>
+                            @endforeach
+                        </select>
+                    </div>
 
                     {{-- Nom --}}
                     <div>
@@ -202,10 +263,10 @@
                             Type de rentrée *
                         </label>
                         <select name="type_rentree" class="w-full border-2 border-gray-300 rounded-lg p-2 text-sm focus:outline-none focus:border-[#b31c79]" required>
-                        <option value="normale">Normale</option>
-                        <option value="decalee">Décalée</option>
-                    </select>
-                </div>
+                            <option value="normale">Normale</option>
+                            <option value="decalee">Décalée</option>
+                        </select>
+                    </div>
 
                     {{-- Filières --}}
                     <div>
@@ -249,6 +310,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const cancelBtn = document.getElementById('cancelBtn');
     const ecoleSelect = document.getElementById('ecoleSelect');
     const filieresContainer = document.getElementById('filieresContainer');
+    const csrf = '{{ csrf_token() }}';
 
     // Données des écoles et filières depuis le serveur
     const ecoles = @json($ecoles);
@@ -270,7 +332,6 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
 
-        // Trouver l'école sélectionnée
         const ecole = ecoles.find(e => e.id == ecoleId);
 
         if (!ecole || !ecole.filieres || ecole.filieres.length === 0) {
@@ -278,7 +339,6 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
 
-        // Filtrer uniquement les filières actives
         const filieresActives = ecole.filieres.filter(f => f.actif === 1);
 
         if (filieresActives.length === 0) {
@@ -286,7 +346,6 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
 
-        // Construire les checkboxes
         let html = `
             <div class="space-y-2">
                 <div class="flex items-center justify-between pb-2 border-b border-gray-300">
@@ -321,7 +380,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
         filieresContainer.innerHTML = html;
 
-        // Gérer le "Tout sélectionner"
         const selectAllCheckbox = document.getElementById('selectAll');
         const filiereCheckboxes = document.querySelectorAll('.filiere-checkbox');
         const selectedCountSpan = document.getElementById('selectedCount');
@@ -343,88 +401,138 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 
-    // Toggle promotions - Version simplifiée et efficace
-    const toggles = document.querySelectorAll('.toggle-promo');
-
-    toggles.forEach(toggle => {
+    // ───────────────────────────────────────────────
+    // Toggle promotions (indépendantes les unes des autres)
+    // ───────────────────────────────────────────────
+    document.querySelectorAll('.toggle-promo').forEach(toggle => {
         toggle.addEventListener('change', function() {
             const promoId = this.dataset.id;
-
             const isChecked = this.checked;
             const row = this.closest('tr, div[data-id]');
             const bg = this.nextElementSibling;
             const span = bg.querySelector('span');
             const messageDiv = row.querySelector('.toggle-message');
 
-            // Désactiver temporairement
             this.disabled = true;
             messageDiv.textContent = '⏳ Traitement...';
             messageDiv.className = 'toggle-message text-xs font-medium text-gray-600';
 
-            // Créer FormData pour la requête
             const formData = new FormData();
-            formData.append('_token', '{{ csrf_token() }}');
+            formData.append('_token', csrf);
 
-            // Requête AJAX avec FormData
             fetch(`/admin/add_promo/toggle/${promoId}`, {
                 method: 'POST',
                 headers: {
-                    'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                    'X-CSRF-TOKEN': csrf,
                     'Accept': 'application/json',
                 },
                 body: formData
             })
             .then(res => {
-                console.log('Response status:', res.status);
                 if (!res.ok) {
                     return res.text().then(text => {
-                        console.error('Response error:', text);
                         throw new Error(`HTTP ${res.status}: ${text}`);
                     });
                 }
                 return res.json();
             })
             .then(data => {
-                console.log('Response data:', data);
                 if (data.success) {
-                    // Mise à jour visuelle
                     if (data.is_open) {
                         bg.classList.remove('bg-red-500');
                         bg.classList.add('bg-green-500');
-                        span.classList.add('translate-x-5');
+                        span.classList.add(span.classList.contains('w-3') ? 'translate-x-5' : 'translate-x-6');
                         messageDiv.textContent = '✓ Ouverte';
                         messageDiv.className = 'toggle-message text-xs font-medium text-green-600';
                     } else {
                         bg.classList.remove('bg-green-500');
                         bg.classList.add('bg-red-500');
-                        span.classList.remove('translate-x-5');
+                        span.classList.remove('translate-x-5', 'translate-x-6');
                         messageDiv.textContent = '✖ Fermée';
                         messageDiv.className = 'toggle-message text-xs font-medium text-red-600';
                     }
 
-                    // Recharger après 1.5s pour refléter les changements sur les autres promotions
-                    setTimeout(() => {
-                        window.location.reload();
-                    }, 1500);
+                    // Recharger pour mettre à jour l'état des classes
+                    setTimeout(() => window.location.reload(), 1000);
                 } else {
-                    throw new Error('Échec de la mise à jour');
+                    throw new Error(data.message || 'Échec de la mise à jour');
                 }
             })
             .catch(error => {
                 console.error('Erreur toggle:', error);
-                // Restaurer l'état précédent
                 this.checked = !isChecked;
                 messageDiv.textContent = '⚠ Erreur: ' + error.message;
                 messageDiv.className = 'toggle-message text-xs font-medium text-orange-600';
-
-                // Effacer le message après 5s
-                setTimeout(() => {
-                    messageDiv.textContent = '';
-                }, 5000);
+                setTimeout(() => { messageDiv.textContent = ''; }, 5000);
             })
             .finally(() => {
                 this.disabled = false;
             });
+        });
+    });
+
+    // ───────────────────────────────────────────────
+    // Déplier / replier les classes d'une promotion
+    // ───────────────────────────────────────────────
+    document.querySelectorAll('.toggle-panel').forEach(btn => {
+        btn.addEventListener('click', () => {
+            document
+                .querySelectorAll(`[data-classes-panel="${btn.dataset.promo}"]`)
+                .forEach(el => el.classList.toggle('hidden'));
+        });
+    });
+
+    // ───────────────────────────────────────────────
+    // Ouvrir / fermer une classe individuellement
+    // ───────────────────────────────────────────────
+    function applyClasseState(btn, isOpen) {
+        const dot = btn.querySelector('.classe-dot');
+        const label = btn.querySelector('.classe-label');
+
+        btn.classList.toggle('bg-green-50', isOpen);
+        btn.classList.toggle('text-green-700', isOpen);
+        btn.classList.toggle('border-green-300', isOpen);
+        btn.classList.toggle('bg-red-50', !isOpen);
+        btn.classList.toggle('text-red-700', !isOpen);
+        btn.classList.toggle('border-red-300', !isOpen);
+
+        dot.classList.toggle('bg-green-500', isOpen);
+        dot.classList.toggle('bg-red-500', !isOpen);
+        label.textContent = isOpen ? 'Ouverte' : 'Fermée';
+    }
+
+    document.querySelectorAll('.toggle-classe').forEach(btn => {
+        btn.addEventListener('click', async function () {
+            const message = this.parentElement.querySelector('.classe-message');
+            this.disabled = true;
+            message.textContent = '⏳ Traitement...';
+            message.className = 'classe-message w-full text-xs font-medium text-gray-600';
+
+            try {
+                const res = await fetch(`/admin/classes/${this.dataset.id}/toggle`, {
+                    method: 'POST',
+                    headers: {
+                        'X-CSRF-TOKEN': csrf,
+                        'Accept': 'application/json',
+                    },
+                });
+                const data = await res.json();
+
+                if (!res.ok || !data.success) {
+                    throw new Error(data.message || `HTTP ${res.status}`);
+                }
+
+                applyClasseState(this, data.is_open);
+                message.textContent = data.is_open ? '✓ Classe ouverte' : '✖ Classe fermée';
+                message.className = 'classe-message w-full text-xs font-medium ' +
+                    (data.is_open ? 'text-green-600' : 'text-red-600');
+            } catch (err) {
+                message.textContent = '⚠ ' + err.message;
+                message.className = 'classe-message w-full text-xs font-medium text-orange-600';
+            } finally {
+                this.disabled = false;
+                setTimeout(() => { message.textContent = ''; }, 4000);
+            }
         });
     });
 });

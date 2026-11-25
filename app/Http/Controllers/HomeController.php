@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers;
 
-    use App\Models\Ecole;
+use App\Models\Ecole;
 use App\Models\PortailPublic;
 use Illuminate\Http\Request;
 use App\Models\Promotion;
@@ -10,11 +10,13 @@ use App\Models\Filiere;
 use App\Models\Classe;
 use App\Models\Image;
 use App\Models\Auditeur;
+use App\Models\Personnalite;
 use App\Mail\NouvelleInscriptionAdminMail;
 use App\Models\Echeancier;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
 use App\Mail\InscriptionEmeMail;
 use Illuminate\Support\Facades\Auth;
 use App\Models\PortailInterne;
@@ -102,6 +104,30 @@ public function filieresByNiveau($niveau)
 }
 
 
+/**
+ * Retourne la classe elle-même si elle est ouverte (classe ET promotion ouvertes).
+ * Sinon, retourne la classe équivalente (même filière, même numéro de classe,
+ * même spécialisation) de la promotion ouverte la plus récente.
+ * Retourne null si aucune classe ouverte n'est disponible.
+ */
+private function classeOuverteOuRemplacante(Classe $classe): ?Classe
+{
+    $classe->loadMissing('promotion');
+
+    if ($classe->is_open && optional($classe->promotion)->is_open) {
+        return $classe;
+    }
+
+    return Classe::with(['promotion', 'filiere.ecole'])
+        ->where('filiere_id', $classe->filiere_id)
+        ->where('numero_classe', $classe->numero_classe)
+        ->where('specialisation_id', $classe->specialisation_id)
+        ->where('is_open', true)
+        ->whereHas('promotion', fn($q) => $q->where('is_open', true))
+        ->get()
+        ->sortByDesc(fn($c) => (string) $c->promotion->annee_debut)
+        ->first();
+}
 
 
 private function getFiliereData(Request $request)
@@ -123,10 +149,13 @@ private function getFiliereData(Request $request)
     // École (MODELE, pas ecole_id)
     $ecole = $filiere->ecole;
 
-    // Promotion ouverte
-    $promotion = Promotion::where('ecole_id', $ecole->id)
+    // Promotions ouvertes (la plus récente d'abord)
+    $promotionsOuvertes = Promotion::where('ecole_id', $ecole->id)
         ->where('is_open', true)
-        ->first();
+        ->orderByDesc('annee_debut')
+        ->get();
+
+    $promotion = $promotionsOuvertes->first();
 
     // Logos école
     $images = Image::whereRaw('UPPER(related_type) = ?', ['ECOLE'])
@@ -144,47 +173,47 @@ private function getFiliereData(Request $request)
         ? $specialisations->firstWhere('id', $specialisationId)
         : null;
 
-    // Classes
+    // Classes : uniquement des classes OUVERTES, dans les promotions ouvertes
+    // (la promotion la plus récente est prioritaire)
+    $trouverClasse = function (int $numero) use ($promotionsOuvertes, $filiere, $niveau) {
+        foreach ($promotionsOuvertes as $p) {
+            $classe = Classe::where([
+                'promotion_id'  => $p->id,
+                'filiere_id'    => $filiere->id,
+                'niveau'        => $niveau,
+                'numero_classe' => $numero,
+            ])->where('is_open', true)->first();
+
+            if ($classe) {
+                return $classe;
+            }
+        }
+        return null;
+    };
+
     $classeEbe = null;
     $classeEde = null;
     $classeEme1 = null;
-    $classesEme2 = null;
+    $classesEme2 = collect();
 
-    if ($promotion) {
+    if ($niveau === 'Bachelor') {
+        $classeEbe = $trouverClasse(1);
+    }
+    elseif ($niveau === 'Doctorat') {
+        $classeEde = $trouverClasse(1);
+    }
+    elseif ($niveau === 'Master') {
+        $classeEme1 = $trouverClasse(1);
 
-        if ($niveau === 'Bachelor') {
-            $classeEbe = Classe::where([
-                'promotion_id'  => $promotion->id,
-                'filiere_id'    => $filiere->id,
-                'niveau'        => 'Bachelor',
-                'numero_classe' => 1,
-            ])->first();
-        }
-
-        elseif ($niveau === 'Doctorat') {
-            $classeEde = Classe::where([
-                'promotion_id'  => $promotion->id,
-                'filiere_id'    => $filiere->id,
-                'niveau'        => 'Doctorat',
-                'numero_classe' => 1,
-            ])->first();
-        }
-
-        elseif ($niveau === 'Master') {
-
-            $classeEme1 = Classe::where([
-                'promotion_id'  => $promotion->id,
-                'filiere_id'    => $filiere->id,
-                'niveau'        => 'Master',
-                'numero_classe' => 1,
-            ])->first();
-
-            $classesEme2 = Classe::where([
-                'promotion_id'  => $promotion->id,
-                'filiere_id'    => $filiere->id,
-                'niveau'        => 'Master',
-                'numero_classe' => 2,
-            ])->get()->keyBy('specialisation_id');
+        foreach ($promotionsOuvertes as $p) {
+            $classesEme2 = $classesEme2->union(
+                Classe::where([
+                    'promotion_id'  => $p->id,
+                    'filiere_id'    => $filiere->id,
+                    'niveau'        => 'Master',
+                    'numero_classe' => 2,
+                ])->where('is_open', true)->get()->keyBy('specialisation_id')
+            );
         }
     }
 
@@ -377,6 +406,19 @@ public function equipe(Request $request)
             abort(404, 'Classe non trouvée');
         }
 
+        // Classe fermée → on dirige le candidat vers la classe équivalente
+        // de la promotion ouverte (ou on affiche "inscriptions closes")
+        $cible = $this->classeOuverteOuRemplacante($classe);
+
+        if (!$cible) {
+            return response()->view('citech.pages.inscription_fermee', ['classe' => $classe], 403);
+        }
+
+        if ($cible->id !== $classe->id) {
+            $nouveauToken = base_convert(crc32($cible->id), 10, 36);
+            return redirect(str_replace('/' . $token, '/' . $nouveauToken, request()->getRequestUri()));
+        }
+
         return view('citech.pages.inscription', compact('classe'));
     }
 
@@ -398,6 +440,16 @@ public function storeinscription(Request $request, $token)
     if (!$classe) {
         abort(404, 'Classe non trouvée');
     }
+
+    // 🔹 Classe fermée → inscription dans la classe équivalente de la promotion ouverte
+    $cible = $this->classeOuverteOuRemplacante($classe);
+
+    if (!$cible) {
+        return back()->withInput()
+            ->with('error', "Les inscriptions pour cette classe sont closes.");
+    }
+
+    $classe = $cible->loadMissing('filiere.ecole');
 
     // 🔹 Validation des champs
     $validated = $request->validate([
@@ -585,10 +637,13 @@ public function filieresParEcoleEtNiveau($ecole, $niveau)
         ->orderBy('nom')
         ->get();
 
-    // Promotion ouverte (comme dans getFiliereData)
-    $promotion = Promotion::where('ecole_id', $ecole->id)
+    // Promotions ouvertes (la plus récente d'abord)
+    $promotionsOuvertes = Promotion::where('ecole_id', $ecole->id)
         ->where('is_open', true)
-        ->first();
+        ->orderByDesc('annee_debut')
+        ->get();
+
+    $promotion = $promotionsOuvertes->first();
 
     // Logos école (comme dans getFiliereData)
     $images = Image::whereRaw('UPPER(related_type) = ?', ['ECOLE'])
@@ -599,32 +654,26 @@ public function filieresParEcoleEtNiveau($ecole, $niveau)
     $logoLeft  = $images->get(0) ? asset($images->get(0)->path) : $logoDefault;
     $logoRight = $images->get(1) ? asset($images->get(1)->path) : $logoLeft;
 
-    // Classes pour vérifier si la promotion est ouverte pour ce niveau
+    // Classes OUVERTES pour vérifier si une promotion est ouverte pour ce niveau
     $classeEbe = null;
     $classeEde = null;
     $classeEme1 = null;
 
-    if ($promotion) {
+    if ($promotionsOuvertes->isNotEmpty()) {
+        $requeteClasse = fn() => Classe::where('niveau', $niveau)
+            ->where('numero_classe', 1)
+            ->where('is_open', true)
+            ->whereIn('promotion_id', $promotionsOuvertes->pluck('id'))
+            ->whereIn('filiere_id', $filieres->pluck('id'));
+
         if ($niveau === 'Bachelor') {
-            $classeEbe = Classe::where([
-                'promotion_id'  => $promotion->id,
-                'niveau'        => 'Bachelor',
-                'numero_classe' => 1,
-            ])->whereIn('filiere_id', $filieres->pluck('id'))->first();
+            $classeEbe = $requeteClasse()->first();
         }
         elseif ($niveau === 'Doctorat') {
-            $classeEde = Classe::where([
-                'promotion_id'  => $promotion->id,
-                'niveau'        => 'Doctorat',
-                'numero_classe' => 1,
-            ])->whereIn('filiere_id', $filieres->pluck('id'))->first();
+            $classeEde = $requeteClasse()->first();
         }
         elseif ($niveau === 'Master') {
-            $classeEme1 = Classe::where([
-                'promotion_id'  => $promotion->id,
-                'niveau'        => 'Master',
-                'numero_classe' => 1,
-            ])->whereIn('filiere_id', $filieres->pluck('id'))->first();
+            $classeEme1 = $requeteClasse()->first();
         }
     }
 
@@ -1007,6 +1056,19 @@ public function confirmerInscription(Request $request)
             'matricule' => 'required|string|min:3',
             'classe_id' => 'required|exists:classes,id',
         ]);
+
+        // Classe fermée → inscription dans la classe équivalente de la promotion ouverte
+        $classeDemandee = Classe::with('filiere.ecole')->findOrFail($request->classe_id);
+        $classeCible    = $this->classeOuverteOuRemplacante($classeDemandee);
+
+        if (!$classeCible) {
+            return response()->json([
+                'success' => false,
+                'message' => "Les inscriptions pour cette classe sont closes.",
+            ], 422);
+        }
+
+        $request->merge(['classe_id' => $classeCible->id]);
 
         $nouveauMatricule       = null;
         $ancienMatricule        = null;
