@@ -9,17 +9,22 @@
     $classes = $classes ?? collect();
     $ecoleChoisie = $ecoleChoisie ?? null;
 
-    // Filtrage selon l'école
-    $classesEcole = $ecoleChoisie
-        ? $classes->filter(fn($classe) => optional($classe->filiere)->ecole_id === $ecoleChoisie->id)
-        : $classes;
+    $classesFiltre = $classesFiltre ?? $classes;
 
-    // Séparer promotion ouverte et anciennes promotions
-    $promotionOuverte = null;
+    // Filtrage selon l'école
+    $parEcole = fn($liste) => $ecoleChoisie
+        ? $liste->filter(fn($classe) => optional($classe->filiere)->ecole_id === $ecoleChoisie->id)
+        : $liste;
+
+    // Classes ouvertes uniquement (liste « Choisir » du report)
+    $classesEcole = $parEcole($classes);
+
+    // Séparer promotions ouvertes et anciennes promotions (toutes les classes)
+    $promotionsOuvertes = collect();
     $anciennesPromotions = collect();
     $classesSansPromotion = collect();
 
-    foreach ($classesEcole as $classe) {
+    foreach ($parEcole($classesFiltre) as $classe) {
         $promotion = $classe->promotion;
 
         if (!$promotion) {
@@ -27,15 +32,16 @@
             continue;
         }
 
-        if ($promotion->is_open) {
-            if (!$promotionOuverte) {
-                $promotionOuverte = [
+        if ($promotion->is_open && $classe->is_open) {
+            if (!$promotionsOuvertes->has($promotion->id)) {
+                $promotionsOuvertes->put($promotion->id, [
                     'promotion' => $promotion,
                     'classes' => collect()
-                ];
+                ]);
             }
-            $promotionOuverte['classes']->push($classe);
+            $promotionsOuvertes->get($promotion->id)['classes']->push($classe);
         } else {
+            // Promotion fermée OU classe fermée → anciennes promotions
             if (!$anciennesPromotions->has($promotion->id)) {
                 $anciennesPromotions->put($promotion->id, [
                     'promotion' => $promotion,
@@ -45,6 +51,15 @@
             $anciennesPromotions->get($promotion->id)['classes']->push($classe);
         }
     }
+
+    // Promotions les plus récentes en premier
+    $promotionsOuvertes  = $promotionsOuvertes->sortByDesc(fn($g) => $g['promotion']->id);
+    // Anciennes promotions : par date de fermeture (comme Recrutement / Versement / Test d'admission),
+    // celles sans date en premier, puis par ordre de création
+    $anciennesPromotions = $anciennesPromotions->sortBy(fn($g) => [
+        optional($g['promotion']->closed_at)->getTimestamp() ?? 0,
+        $g['promotion']->id,
+    ]);
 @endphp
 
 <div x-data="abandonApp({
@@ -119,7 +134,7 @@
         </div>
 
         {{-- FILTRES CLASSE / PROMOTION - MÊME DISPOSITION QUE VERSEMENT --}}
-        <div x-data="{ open: {{ request('classe_id') ? 'true' : 'false' }} }" class="border-b px-3 py-2 bg-gray-50/50">
+        <div x-data="{ open: true }" class="border-b px-3 py-2 bg-gray-50/50">
 
             <div class="flex justify-between items-center cursor-pointer" @click="open = !open">
                 <h3 class="text-xs font-bold text-gray-800 flex items-center">
@@ -145,9 +160,10 @@
                     Toutes les classes
                 </button>
 
-                {{-- Accordéon Anciennes Promotions --}}
+                {{-- Accordéon Anciennes Promotions --}} 
                 @if($anciennesPromotions->isNotEmpty())
-                    <div class="mb-3" x-data="{ anciennesOpen: false }">
+                    @php $ancienneActive = $anciennesPromotions->contains(fn($g) => $g['classes']->contains('id', (int) request('classe_id'))); @endphp
+                    <div class="mb-3" x-data="{ anciennesOpen: {{ $ancienneActive ? 'true' : 'false' }} }">
                         <button @click="anciennesOpen = !anciennesOpen"
                                 class="w-full text-left font-semibold text-[10px] px-2 py-1.5 border-l-2 border-gray-400 rounded-r-lg flex items-center justify-between bg-gray-100 text-gray-700 hover:bg-gray-200">
                             <span class="flex items-center">
@@ -169,7 +185,8 @@
                              class="mt-1 pl-2 space-y-2">
 
                             @foreach ($anciennesPromotions as $promotionId => $promoData)
-                                <div x-data="{ promoOpen: false }">
+                                @php $contientActive = $promoData['classes']->contains('id', (int) request('classe_id')); @endphp
+                                <div x-data="{ promoOpen: {{ $contientActive ? 'true' : 'false' }} }">
                                     <button @click="promoOpen = !promoOpen"
                                             class="w-full text-left font-medium text-[10px] px-2 py-1 border-l-2 border-gray-300 rounded-r-lg flex items-center justify-between bg-gray-50 text-gray-600 hover:bg-gray-100">
                                         <span class="flex items-center">
@@ -177,6 +194,9 @@
                                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
                                             </svg>
                                             {{ $promoData['promotion']->nom }}
+                                            @if($promoData['promotion']->is_open)
+                                                <span class="ml-1 text-[8px] font-semibold text-red-600">(classes fermées)</span>
+                                            @endif
                                         </span>
                                         <span class="bg-gray-400 text-white text-[7px] font-semibold px-1 py-0.5 rounded-full">
                                             {{ $promoData['classes']->count() }}
@@ -188,7 +208,7 @@
                                          class="mt-1 ml-2">
                                         <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-1">
                                             @foreach ($promoData['classes'] as $classe)
-                                                @php $auditeursCount = $classe->auditeurs()->count(); @endphp
+                                                @php $auditeursCount = $classe->abandons_count ?? $classe->auditeurs()->count(); @endphp
                                                 <button @click="selectedClasseId = '{{ $classe->id }}'; submitFilters()"
                                                         :class="selectedClasseId == '{{ $classe->id }}'
                                                             ? 'border-[#b31c79] bg-purple-50 shadow'
@@ -211,8 +231,8 @@
                     </div>
                 @endif
 
-                {{-- Promotion Ouverte --}}
-                @if($promotionOuverte)
+                {{-- Promotions Ouvertes --}}
+                @foreach($promotionsOuvertes as $promotionOuverte)
                     <div class="mt-2 mb-2">
                         <div class="font-semibold text-[10px] px-2 py-1 border-l-2 border-[#b31c79] rounded-r-lg bg-purple-100 text-purple-900 flex items-center justify-between">
                             <span class="flex items-center">
@@ -226,7 +246,7 @@
                         <div class="mt-1">
                             <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-1">
                                 @foreach ($promotionOuverte['classes'] as $classe)
-                                    @php $auditeursCount = $classe->auditeurs()->count(); @endphp
+                                    @php $auditeursCount = $classe->abandons_count ?? $classe->auditeurs()->count(); @endphp
                                     <button @click="selectedClasseId = '{{ $classe->id }}'; submitFilters()"
                                             :class="selectedClasseId == '{{ $classe->id }}'
                                                 ? 'border-[#b31c79] bg-purple-50 shadow'
@@ -244,7 +264,7 @@
                             </div>
                         </div>
                     </div>
-                @endif
+                @endforeach
 
                 {{-- Classes sans promotion --}}
                 @if($classesSansPromotion->isNotEmpty())
@@ -255,7 +275,7 @@
                     </div>
                     <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-1">
                         @foreach ($classesSansPromotion as $classe)
-                            @php $auditeursCount = $classe->auditeurs()->count(); @endphp
+                            @php $auditeursCount = $classe->abandons_count ?? $classe->auditeurs()->count(); @endphp
                             <button @click="selectedClasseId = '{{ $classe->id }}'; submitFilters()"
                                     :class="selectedClasseId == '{{ $classe->id }}'
                                         ? 'border-[#b31c79] bg-purple-50 shadow'

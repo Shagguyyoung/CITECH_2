@@ -2681,8 +2681,16 @@ public function Abandon(Request $request)
         ->whereHas('promotion', fn($q) => $q->where('is_open', true))
         ->orderBy('nom')
         ->get();
+    // Pour le filtre (banderole) : TOUTES les classes, anciennes promotions comprises,
+    // avec le nombre d'auditeurs en abandon de chaque classe
+    $classesFiltre = Classe::with(['filiere', 'promotion'])
+        ->withCount(['auditeurs as abandons_count' => function ($q) {
+            $q->whereHas('echeanciers', fn($e) => $e->where('Etat', 1));
+        }])
+        ->orderBy('nom')
+        ->get();
     $ecoles = Ecole::select('id', 'abreviation')->orderBy('abreviation')->get();
-    return view('dashboard/pages/abandon', compact('classes', 'ecoles', 'ecoleId', 'ecoleChoisie', 'auditeurs'));
+    return view('dashboard/pages/abandon', compact('classes', 'classesFiltre', 'ecoles', 'ecoleId', 'ecoleChoisie', 'auditeurs'));
 }
 public function abandonAuditeur(Request $request, $id)
 {
@@ -4665,14 +4673,14 @@ public function Test_admission(Request $request)
     $ecoles  = Ecole::select('id', 'abreviation')->orderBy('abreviation')->get();
     $correcteurs = User::where('role', 'correcteur')
         ->where('statut', 'actif')
-        ->select('ids', 'nom', 'prenom', 'email')
+        ->select((new User)->getKeyName(), 'nom', 'prenom', 'email')
         ->get()
-        ->map(fn($u) => ['id' => $u->id, 'nom' => $u->nom . ' ' . $u->prenom, 'email' => $u->email]);
+        ->map(fn($u) => ['id' => $u->getKey(), 'nom' => $u->nom . ' ' . $u->prenom, 'email' => $u->email]);
     $jurys = User::where('role', 'jury')
         ->where('statut', 'actif')
-        ->select('ids', 'nom', 'prenom', 'email')
+        ->select((new User)->getKeyName(), 'nom', 'prenom', 'email')
         ->get()
-        ->map(fn($u) => ['id' => $u->id, 'nom' => $u->nom . ' ' . $u->prenom, 'email' => $u->email]);
+        ->map(fn($u) => ['id' => $u->getKey(), 'nom' => $u->nom . ' ' . $u->prenom, 'email' => $u->email]);
     $testsActifs = Test::where('actif', true)->with('filiere')->get();
     return view('dashboard.pages.test_admission', compact(
         'recrutements',
@@ -5797,28 +5805,33 @@ public function refuserVersement(Request $request, $id)
                 $skipped++;
                 continue;
             }
+            // Savepoint par ligne : une ligne en erreur est annulée entièrement
+            DB::beginTransaction();
             try {
                 // Appeler la méthode appropriée selon le type
                 if ($typeImport === 'recrutement') {
-                    $result = $this->importRecrutement($row, $classeId, $index + 1);
+                    $result = $this->importRecrutement($row, $classeId, $index);
                 } elseif ($typeImport === 'versement') {
-                    $result = $this->importVersement($row, $classeId, $index + 1);
+                    $result = $this->importVersement($row, $classeId, $index);
                 } elseif ($typeImport === 'abandon') {
-                    $result = $this->importAbandon($row, $classeId, $index + 1);
+                    $result = $this->importAbandon($row, $classeId, $index);
                 } else { // report
-                    $result = $this->importReport($row, $classeId, $index + 1);
+                    $result = $this->importReport($row, $classeId, $index);
                 }
                 if ($result && $result['status'] === 'success') {
+                    DB::commit();
                     $imported++;
                 } else {
+                    DB::rollBack();
                     $skipped++;
                     if ($result && isset($result['message'])) {
-                        $errors[] = "Ligne " . ($index + 1) . ": " . $result['message'];
+                        $errors[] = "Ligne " . $index . ": " . $result['message'];
                     }
                 }
             } catch (\Exception $e) {
-                $errors[] = "Ligne " . ($index + 1) . ": " . $e->getMessage();
-                Log::error("Erreur importation ligne " . ($index + 1), [
+                DB::rollBack();
+                $errors[] = "Ligne " . $index . ": " . $e->getMessage();
+                Log::error("Erreur importation ligne " . $index, [
                     'row' => $row,
                     'error' => $e->getMessage(),
                     'trace' => $e->getTraceAsString()
@@ -6130,8 +6143,7 @@ public function refuserVersement(Request $request, $id)
             ['auditeur_id' => $auditeurId],
             [
                 'decision' => 1,
-                'ville_residence' => $ville,
-            ]
+                ] + ($ville !== '' ? ['centre' => $ville] : [])
         );
         // Échéancier - Calcul du montant selon le matricule
         $montant_total = $this->calculateMontantFromMatricule($matricule);
@@ -6265,8 +6277,7 @@ private function importReport($row, $classeId, $lineNumber)
             ['auditeur_id' => $auditeurId],
             [
                 'decision'        => 1,
-                'ville_residence' => $ville,
-            ]
+                ] + ($ville !== '' ? ['centre' => $ville] : [])
         );
         // Échéancier
         $montant_total = $this->calculateMontantFromMatricule($matricule);
@@ -6317,12 +6328,13 @@ private function importReport($row, $classeId, $lineNumber)
     private function importAbandon($row, $classeId, $lineNumber)
     {
         try {
-            // Vérifier que la classe cible est ouverte
-            $classe = Classe::with('promotion')->find($classeId);
-            if (!$classe || !$classe->is_open || !optional($classe->promotion)->is_open) {
+            // Les abandons concernent souvent d'anciennes promotions :
+            // la classe peut être fermée (ou sa promotion), elle doit seulement exister
+            $classe = Classe::find($classeId);
+            if (!$classe) {
                 return [
                     'status'  => 'error',
-                    'message' => "La classe sélectionnée n'est pas ouverte (classe ou promotion fermée)."
+                    'message' => "La classe sélectionnée est introuvable."
                 ];
             }
 
@@ -6366,8 +6378,8 @@ private function importReport($row, $classeId, $lineNumber)
 
             $auditeurId = $auditeur->id_auditeur;
 
-            // Liaison à la classe
-            $auditeur->classes()->syncWithoutDetaching([$this->resolveOpenClasseId($classeId)]);
+            // Liaison à la classe choisie, telle quelle (même fermée)
+            $auditeur->classes()->syncWithoutDetaching([(int) $classe->id]);
 
             // Recrutement
             Recrutement::updateOrCreate(
@@ -6423,13 +6435,12 @@ private function importReport($row, $classeId, $lineNumber)
                 ['auditeur_id' => $auditeurId],
                 [
                     'decision'        => 1,
-                    'ville_residence' => $ville,
-                ]
+                ] + ($ville !== '' ? ['centre' => $ville] : [])
             );
 
             // Échéancier avec Etat = 1 (Abandon)
             $montant_total = $this->calculateMontantFromMatricule($matricule);
-            Echeancier::firstOrCreate(
+            $echeancier = Echeancier::firstOrCreate(
                 ['auditeur_id' => $auditeurId],
                 [
                     'montant_total' => $montant_total,
@@ -6440,6 +6451,10 @@ private function importReport($row, $classeId, $lineNumber)
                     'Etat'          => 1,  // 1 = Abandon
                 ]
             );
+            // Échéancier déjà existant : seul l'état passe à Abandon
+            if ((int) $echeancier->Etat !== 1) {
+                $echeancier->update(['Etat' => 1]);
+            }
 
             Log::info("Ligne $lineNumber - Import abandon réussi", [
                 'matricule'     => $matricule,
