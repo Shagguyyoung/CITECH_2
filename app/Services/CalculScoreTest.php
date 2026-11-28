@@ -8,7 +8,7 @@ use App\Models\Test;
  * Règle de notation des tests d'admission (utilisée par le vrai passage auditeur ET par la simulation admin).
  *
  *  - Bonne réponse     : + points de la question
- *  - Mauvaise réponse  : - PENALITE_MAUVAISE_REPONSE point (sur les points bruts)
+ *  - Mauvaise réponse  : 0 (choix unique / vrai-faux)
  *  - Choix multiple    : chaque bonne réponse cochée = points / nb de bonnes réponses,
  *                        chaque fausse cochée = - PENALITE_MAUVAISE_REPONSE
  *  - Pas de réponse    : 0
@@ -68,7 +68,7 @@ class CalculScoreTest
     }
 
     /**
-     * Choix unique / vrai-faux : points de la question si correcte, -1 si fausse.
+     * Choix unique / vrai-faux : points de la question si correcte, 0 si fausse.
      */
     private static function noterChoixUnique($question, $choix): array
     {
@@ -84,12 +84,8 @@ class CalculScoreTest
         if ($reponse->est_correcte) {
             return ['reponse_ids' => [$reponse->id], 'points' => (float) $question->score, 'penalite' => 0, 'statut' => 'correcte'];
         }
-        return [
-            'reponse_ids' => [$reponse->id],
-            'points' => -self::PENALITE_MAUVAISE_REPONSE,
-            'penalite' => self::PENALITE_MAUVAISE_REPONSE,
-            'statut' => 'fausse',
-        ];
+        // Mauvaise réponse à choix unique : 0 point, pas de pénalité
+        return ['reponse_ids' => [$reponse->id], 'points' => 0, 'penalite' => 0, 'statut' => 'fausse'];
     }
 
     /**

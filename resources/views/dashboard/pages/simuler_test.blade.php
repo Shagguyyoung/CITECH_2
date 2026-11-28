@@ -50,7 +50,7 @@
         <div class="grid grid-cols-2 md:grid-cols-5 gap-4 text-center">
             <div class="col-span-2 md:col-span-1 p-4 rounded-lg border-2 {{ $boite }}">
                 <p class="text-xs text-gray-500 uppercase font-bold">Note finale</p>
-                <p class="text-3xl font-extrabold {{ $texte }}">{{ $resultat['note'] + 0 }} / 100</p>
+                <p class="text-3xl font-extrabold {{ $texte }}">{{ $resultat['note'] + 0 }} %</p>
                 <p class="text-sm font-semibold text-gray-600">{{ $resultat['points'] + 0 }} pts sur {{ $resultat['points_max'] + 0 }}</p>
             </div>
             <div class="p-4 rounded-lg bg-green-50 border-2 border-green-200">
@@ -73,7 +73,7 @@
             </div>
         </div>
         <p class="mt-3 text-xs text-gray-500 text-center">
-            Barème : bonne réponse = points de la question · mauvaise réponse = -{{ \App\Services\CalculScoreTest::PENALITE_MAUVAISE_REPONSE }} pt · sans réponse = 0 · note ramenée sur 100<br>
+            Barème : bonne réponse = points de la question · mauvaise réponse = 0 · sans réponse = 0 · note en %<br>
             Choix multiple : chaque bonne case cochée = points ÷ nombre de bonnes réponses · chaque mauvaise case cochée = -{{ \App\Services\CalculScoreTest::PENALITE_MAUVAISE_REPONSE }} pt
         </p>
 
@@ -85,7 +85,7 @@
             <div>
                 <div class="flex justify-between text-sm mb-1">
                     <span class="font-semibold text-gray-700">{{ $cat['nom'] }}</span>
-                    <span class="font-bold {{ $cat['note'] < 0 ? 'text-red-600' : 'text-gray-900' }}">{{ $cat['note'] + 0 }} / 100 <span class="font-normal text-gray-500">({{ $cat['points'] + 0 }} / {{ $cat['points_max'] + 0 }} pts)</span></span>
+                    <span class="font-bold {{ $cat['note'] < 0 ? 'text-red-600' : 'text-gray-900' }}">{{ $cat['note'] + 0 }} %</span>
                 </div>
                 <div class="w-full bg-gray-200 rounded-full h-3">
                     <div class="bg-purple-600 h-3 rounded-full" style="width: {{ $barre }}%"></div>
@@ -119,7 +119,7 @@
                     {{ $categorie->nom }}
                     @if($estResultat)
                     <span class="ml-auto text-sm bg-white/20 px-3 py-1 rounded-full">
-                        {{ $resultat['categories'][$categorie->id]['points'] + 0 }} / {{ $resultat['categories'][$categorie->id]['points_max'] + 0 }} pts
+                        {{ $resultat['categories'][$categorie->id]['note'] + 0 }} %
                     </span>
                     @endif
                 </h2>

@@ -271,7 +271,7 @@
                                     <span class="text-xs font-bold text-gray-600 group-[&:has(input:checked)]:text-[#b31c79] text-center leading-tight">Versement</span>
                                 </label>
 
-                                <!-- Report -->
+                                <!-- Report --> 
                                 <label class="relative flex flex-col items-center p-2 border-2 border-gray-100 rounded-lg cursor-pointer hover:bg-gray-50 transition-colors [&:has(input:checked)]:border-[#b31c79] [&:has(input:checked)]:bg-purple-50 group">
                                     <input type="radio" name="type_import" value="report" class="sr-only">
                                     <i class="fas fa-clock text-gray-400 group-[&:has(input:checked)]:text-[#b31c79] mb-1 text-sm"></i>
