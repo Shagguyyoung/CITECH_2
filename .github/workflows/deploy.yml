@@ -1,0 +1,118 @@
+# Déploiement automatique sur hébergement mutualisé à chaque push sur main.
+#
+# Secrets à créer dans GitHub > Settings > Secrets and variables > Actions :
+#   Obligatoires (FTP) :
+#     FTP_SERVER      ex. ftp.mondomaine.com
+#     FTP_USERNAME
+#     FTP_PASSWORD
+#     FTP_SERVER_DIR  dossier du projet sur le serveur, terminé par / (ex. /CIETCH_2/)
+#   Facultatifs (SSH, pour lancer les commandes artisan après l'envoi) :
+#     SSH_HOST, SSH_USERNAME, SSH_PRIVATE_KEY, SSH_PORT (22 par défaut), SSH_APP_PATH
+#
+# Le fichier .env de production reste sur le serveur : il n'est jamais envoyé.
+
+name: Déploiement
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: # permet aussi de lancer le déploiement à la main depuis l'onglet Actions
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      HAS_SSH: ${{ secrets.SSH_HOST != '' }}
+
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v4
+
+      - name: Installer PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: mbstring, intl, pdo_mysql, zip, gd, bcmath
+          tools: composer:v2
+
+      - name: "Vérification 1 : composer.json / composer.lock cohérents"
+        run: composer validate --no-check-publish
+
+      - name: Dépendances PHP (production)
+        run: composer install --no-dev --prefer-dist --no-interaction --optimize-autoloader
+
+      - name: "Vérification 2 : Laravel démarre et toutes les routes se chargent"
+        run: |
+          # .env temporaire, uniquement pour ce test (jamais envoyé sur le serveur)
+          cat > .env <<'EOF'
+          APP_ENV=production
+          APP_DEBUG=false
+          APP_KEY=
+          DB_CONNECTION=sqlite
+          DB_DATABASE=:memory:
+          CACHE_STORE=array
+          SESSION_DRIVER=array
+          QUEUE_CONNECTION=sync
+          EOF
+          php artisan key:generate --force --no-interaction
+          php artisan route:list --no-interaction > /dev/null
+          echo "OK : $(php artisan route:list --json | php -r 'echo count(json_decode(stream_get_contents(STDIN)));') routes chargées"
+          rm -f .env
+
+      - name: Installer Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - name: Compiler les assets (Vite)
+        run: |
+          npm ci
+          npm run build
+
+      - name: Envoi FTP
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          server-dir: ${{ secrets.FTP_SERVER_DIR }}
+          exclude: |
+            **/.git*
+            **/.git*/**
+            .github/**
+            **/node_modules/**
+            tests/**
+            .env
+            .env.*
+            mysql.daily.dump.*
+            *.sql
+            *.zip
+            storage/app/**
+            storage/logs/**
+            storage/framework/cache/**
+            storage/framework/sessions/**
+            storage/framework/views/**
+            public/storage
+            public/hot
+
+      - name: Commandes Laravel sur le serveur (SSH)
+        if: env.HAS_SSH == 'true'
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USERNAME }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          port: ${{ secrets.SSH_PORT || 22 }}
+          script: |
+            cd "${{ secrets.SSH_APP_PATH }}"
+            php artisan down --retry=15 || true
+            php artisan migrate --force
+            php artisan storage:link || true
+            php artisan optimize:clear
+            php artisan optimize
+            php artisan up
