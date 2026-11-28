@@ -1659,76 +1659,41 @@ public function paiementMobileMoney(Request $request)
             // Récupérer les réponses soumises
             $reponses = request()->input('reponses', []);
 
-            $scoreTotal = 0;
-            $scoresParCategorie = [];
-            $scoreMaxParCategorie = [];
+            // Calcul du score : règle commune (App\Services\CalculScoreTest)
+            // bonne réponse = points de la question, mauvaise = -1, pas de réponse = 0, note ramenée sur 100
+            $test = \App\Models\Test::with('categories.questions.reponses')->find($passage->test_id);
+            $resultat = \App\Services\CalculScoreTest::calculer($test, (array) $reponses);
 
-            // Récupérer le test avec toutes ses questions pour calculer le score max
-            $test = \App\Models\Test::with('categories.questions')->find($passage->test_id);
-
-            // Calculer le score maximum par catégorie
-            foreach ($test->categories as $categorie) {
-                $scoreMax = 0;
-                foreach ($categorie->questions as $question) {
-                    $scoreMax += $question->score;
+            // Enregistrer les réponses de l'auditeur (uniquement celles valides pour la question)
+            foreach ($resultat['questions'] as $questionId => $q) {
+                if ($q['reponse_id']) {
+                    \App\Models\ReponseAuditeur::create([
+                        'test_passage_id' => $passage->id,
+                        'question_id' => $questionId,
+                        'reponse_id' => $q['reponse_id']
+                    ]);
                 }
-                $scoreMaxParCategorie[$categorie->id] = $scoreMax;
             }
 
-            // Parcourir les réponses soumises
-            foreach ($reponses as $questionId => $reponseId) {
-                // Récupérer la question
-                $question = \App\Models\Question::with('categorie', 'reponses')->find($questionId);
-
-                if (!$question) continue;
-
-                // Récupérer la réponse choisie
-                $reponse = \App\Models\Reponse::find($reponseId);
-
-                if (!$reponse) continue;
-
-                // Enregistrer la réponse de l'auditeur
-                \App\Models\ReponseAuditeur::create([
-                    'test_passage_id' => $passage->id,
-                    'question_id' => $questionId,
-                    'reponse_id' => $reponseId
-                ]);
-
-                // Calculer le score si la réponse est correcte
-                $points = $reponse->est_correcte ? $question->score : 0;
-                $scoreTotal += $points;
-
-                // Accumuler le score par catégorie
-                $categorieId = $question->categorie_id;
-                if (!isset($scoresParCategorie[$categorieId])) {
-                    $scoresParCategorie[$categorieId] = [
-                        'score' => 0,
-                        'nom' => $question->categorie->nom
-                    ];
-                }
-                $scoresParCategorie[$categorieId]['score'] += $points;
-            }
-
-            // Enregistrer les scores par catégorie
-            foreach ($scoresParCategorie as $categorieId => $data) {
+            // Enregistrer les scores par catégorie (points bruts, pénalités incluses)
+            foreach ($resultat['categories'] as $categorieId => $cat) {
                 \App\Models\ScoreCategorie::create([
                     'test_passage_id' => $passage->id,
                     'categorie_id' => $categorieId,
-                    'score_obtenu' => $data['score'],
-                    'score_max' => $scoreMaxParCategorie[$categorieId] ?? 0
+                    'score_obtenu' => $cat['points'],
+                    'score_max' => $cat['points_max']
                 ]);
             }
 
-            // Calculer le score maximum total
-            $scoreMaxTotal = array_sum($scoreMaxParCategorie);
-
-            // Mettre à jour le passage
+            // Mettre à jour le passage : note sur 100
             $passage->update([
                 'fin' => now(),
-                'score_total' => $scoreTotal,
-                'score_max' => $scoreMaxTotal,
+                'score_total' => $resultat['note'],
+                'score_max' => \App\Services\CalculScoreTest::NOTE_SUR,
                 'statut' => 'termine'
             ]);
+            $scoresParCategorie = $resultat['categories'];
+            $scoreTotal = $resultat['note'];
 
             // Mettre à jour l'invitation
             $invitation = \App\Models\TestInvitation::where('test_id', $passage->test_id)

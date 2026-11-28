@@ -154,6 +154,10 @@
                                         class="flex-1 px-3 py-1 bg-blue-600 text-white rounded text-xs font-bold hover:bg-blue-700 text-center">
                                         <i class="fas fa-eye mr-1"></i>Voir
                                     </a>
+                                    <a href="{{ route('test.simuler', $test->id) }}" target="_blank"
+                                        class="flex-1 px-3 py-1 bg-orange-500 text-white rounded text-xs font-bold hover:bg-orange-600 text-center">
+                                        <i class="fas fa-flask mr-1"></i>Simuler
+                                    </a>
                                     <form action="{{ route('test.destroy', $test->id) }}" method="POST" class="flex-1"
                                         onsubmit="return confirm('Supprimer ce test ?')">
                                         @csrf

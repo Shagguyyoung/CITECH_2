@@ -40,6 +40,11 @@
                             <i class="fas fa-save mr-1"></i> Enregistrer
                         </button>
 
+                        <a href="{{ route('test.simuler', $test->id) }}"
+                            class="px-4 py-2 bg-orange-500 text-white rounded-lg font-bold hover:bg-orange-600 transition-all">
+                            <i class="fas fa-flask mr-1"></i>Simuler
+                        </a>
+
                         <a href="{{ route('add_test') }}"
                             class="px-4 py-2 bg-white text-blue-600 rounded-lg font-bold hover:bg-blue-50 transition-all">
                             <i class="fas fa-arrow-left mr-2"></i>Retour

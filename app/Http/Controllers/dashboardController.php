@@ -5411,6 +5411,37 @@ public function see_test(Request $request)
         ])->findOrFail($id);
         return view('dashboard.pages.preview_test', compact('test'));
     }
+
+    /**
+     * Simuler le passage d'un test (admin) : formulaire identique à celui de l'auditeur.
+     */
+    public function simulerTest($id)
+    {
+        $test = $this->chargerTestPourSimulation($id);
+        $resultat = null;
+        return view('dashboard.pages.simuler_test', compact('test', 'resultat'));
+    }
+
+    /**
+     * Calculer le résultat d'une simulation avec la même règle que le vrai passage
+     * auditeur (App\Services\CalculScoreTest). Rien n'est enregistré en base.
+     */
+    public function resultatSimulationTest(Request $request, $id)
+    {
+        $test = $this->chargerTestPourSimulation($id);
+        $resultat = \App\Services\CalculScoreTest::calculer($test, (array) $request->input('reponses', []));
+
+        return view('dashboard.pages.simuler_test', compact('test', 'resultat'));
+    }
+
+    private function chargerTestPourSimulation($id)
+    {
+        return Test::with([
+            'filiere',
+            'categories' => fn ($query) => $query->orderBy('ordre'),
+            'categories.questions.reponses',
+        ])->findOrFail($id);
+    }
     /**
      * Démarrer un test (pour un auditeur)
      */

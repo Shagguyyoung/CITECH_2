@@ -83,6 +83,10 @@ Route::prefix('admin')->group(function () {
             ->name('update-decision');
 
         Route::get('/test/{id}/preview', [dashboardController::class, 'previewTest'])->name('test.preview');
+
+        // Simulation d'un test par l'admin (rien n'est enregistré en base)
+        Route::get('/test/{id}/simuler', [dashboardController::class, 'simulerTest'])->name('test.simuler');
+        Route::post('/test/{id}/simuler', [dashboardController::class, 'resultatSimulationTest'])->name('test.simuler.resultat');
         Route::delete('/test_delete/{id}', [dashboardController::class, 'destroyTEST'])->name('test.destroy');
 
 
