@@ -146,11 +146,14 @@
                                         {{ $loop->parent->index + 1 }}.{{ $loop->index + 1 }}. {{ $question->libelle }}
                                     </p>
 
+                                    @if($question->type === 'qcm_multiple')
+                                        <p class="text-xs font-semibold text-[#f24c21] mb-2"><i class="fas fa-check-square mr-1"></i>Plusieurs réponses possibles</p>
+                                    @endif
                                     <div class="space-y-2">
                                         @foreach($question->reponses as $reponse)
                                             <label class="flex items-center gap-3 p-3 bg-gray-50 rounded-lg hover:bg-orange-50 cursor-pointer transition border border-transparent hover:border-[#f24c21]">
-                                                <input type="radio"
-                                                       name="question_{{ $question->id }}"
+                                                <input type="{{ $question->type === 'qcm_multiple' ? 'checkbox' : 'radio' }}"
+                                                       name="question_{{ $question->id }}{{ $question->type === 'qcm_multiple' ? '[]' : '' }}"
                                                        value="{{ $reponse->id }}"
                                                        x-model="reponses[{{ $question->id }}]"
                                                        class="w-5 h-5 text-[#f24c21] focus:ring-2 focus:ring-[#f24c21] cursor-pointer accent-[#f24c21]">
@@ -192,7 +195,8 @@ function testPassageApp() {
         timerInterval: null,
         isSubmitting: false,
 
-        reponses: {},
+        // Questions à choix multiple : un tableau (cases à cocher) ; les autres : un seul id
+        reponses: Object.assign({}, @json($test->categories->flatMap->questions->where('type', 'qcm_multiple')->mapWithKeys(fn ($q) => [$q->id => []]))),
         totalQuestions: {{ $test->categories->sum(fn($cat) => $cat->questions->count()) }},
 
         /* -------------------- PROTECTION ANTI-TRICHE -------------------- */
@@ -281,7 +285,10 @@ function testPassageApp() {
             if (this.isSubmitting) return;
 
             // Vérifier que toutes les questions ont une réponse
-            const questionsNonRepondues = this.totalQuestions - Object.keys(this.reponses).length;
+            const repondues = Object.values(this.reponses)
+                .filter(v => Array.isArray(v) ? v.length > 0 : (v !== null && v !== ''))
+                .length;
+            const questionsNonRepondues = this.totalQuestions - repondues;
 
             if (questionsNonRepondues > 0) {
                 if (!confirm(`Attention: ${questionsNonRepondues} question(s) non répondue(s). Voulez-vous vraiment soumettre?`)) {

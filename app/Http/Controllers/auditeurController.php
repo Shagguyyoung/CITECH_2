@@ -1665,12 +1665,13 @@ public function paiementMobileMoney(Request $request)
             $resultat = \App\Services\CalculScoreTest::calculer($test, (array) $reponses);
 
             // Enregistrer les réponses de l'auditeur (uniquement celles valides pour la question)
+            // (choix multiple : une ligne par case cochée)
             foreach ($resultat['questions'] as $questionId => $q) {
-                if ($q['reponse_id']) {
+                foreach ($q['reponse_ids'] as $reponseId) {
                     \App\Models\ReponseAuditeur::create([
                         'test_passage_id' => $passage->id,
                         'question_id' => $questionId,
-                        'reponse_id' => $q['reponse_id']
+                        'reponse_id' => $reponseId
                     ]);
                 }
             }

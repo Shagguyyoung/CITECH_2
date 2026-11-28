@@ -47,8 +47,8 @@
             : ['bg-red-50 border-red-300', 'text-red-700']);
     @endphp
     <div class="bg-white rounded-xl shadow-lg p-6 mb-6">
-        <div class="grid grid-cols-1 md:grid-cols-4 gap-4 text-center">
-            <div class="md:col-span-1 p-4 rounded-lg border-2 {{ $boite }}">
+        <div class="grid grid-cols-2 md:grid-cols-5 gap-4 text-center">
+            <div class="col-span-2 md:col-span-1 p-4 rounded-lg border-2 {{ $boite }}">
                 <p class="text-xs text-gray-500 uppercase font-bold">Note finale</p>
                 <p class="text-3xl font-extrabold {{ $texte }}">{{ $resultat['note'] + 0 }} / 100</p>
                 <p class="text-sm font-semibold text-gray-600">{{ $resultat['points'] + 0 }} pts sur {{ $resultat['points_max'] + 0 }}</p>
@@ -57,10 +57,15 @@
                 <p class="text-xs text-gray-500 uppercase font-bold">Bonnes réponses</p>
                 <p class="text-3xl font-extrabold text-green-700">{{ $resultat['correctes'] }}</p>
             </div>
+            <div class="p-4 rounded-lg bg-yellow-50 border-2 border-yellow-200">
+                <p class="text-xs text-gray-500 uppercase font-bold">Partielles</p>
+                <p class="text-3xl font-extrabold text-yellow-700">{{ $resultat['partielles'] }}</p>
+                <p class="text-xs text-yellow-700">choix multiple</p>
+            </div>
             <div class="p-4 rounded-lg bg-red-50 border-2 border-red-200">
                 <p class="text-xs text-gray-500 uppercase font-bold">Mauvaises réponses</p>
                 <p class="text-3xl font-extrabold text-red-700">{{ $resultat['fausses'] }}</p>
-                <p class="text-sm font-semibold text-red-600">-{{ $resultat['fausses'] * \App\Services\CalculScoreTest::PENALITE_MAUVAISE_REPONSE }} pts</p>
+                <p class="text-sm font-semibold text-red-600">pénalités : -{{ $resultat['penalites'] + 0 }} pts</p>
             </div>
             <div class="p-4 rounded-lg bg-gray-50 border-2 border-gray-200">
                 <p class="text-xs text-gray-500 uppercase font-bold">Sans réponse</p>
@@ -68,7 +73,8 @@
             </div>
         </div>
         <p class="mt-3 text-xs text-gray-500 text-center">
-            Barème : bonne réponse = points de la question · mauvaise réponse = -{{ \App\Services\CalculScoreTest::PENALITE_MAUVAISE_REPONSE }} pt · sans réponse = 0 · note ramenée sur 100
+            Barème : bonne réponse = points de la question · mauvaise réponse = -{{ \App\Services\CalculScoreTest::PENALITE_MAUVAISE_REPONSE }} pt · sans réponse = 0 · note ramenée sur 100<br>
+            Choix multiple : chaque bonne case cochée = points ÷ nombre de bonnes réponses · chaque mauvaise case cochée = -{{ \App\Services\CalculScoreTest::PENALITE_MAUVAISE_REPONSE }} pt
         </p>
 
         {{-- Scores par catégorie --}}
@@ -125,6 +131,7 @@
                     $res = $estResultat ? $resultat['questions'][$question->id] : null;
                     $bordure = match($res['statut'] ?? null) {
                         'correcte' => 'border-green-400',
+                        'partielle' => 'border-yellow-400',
                         'fausse' => 'border-red-400',
                         'sans_reponse' => 'border-gray-400 border-dashed',
                         default => 'border-gray-200',
@@ -139,11 +146,18 @@
                             @if($estResultat)
                                 @if($res['statut'] === 'correcte')
                                 <span class="text-xs px-2 py-1 bg-green-600 text-white rounded-full font-bold"><i class="fas fa-check mr-1"></i>+{{ $res['points'] + 0 }} pts</span>
+                                @elseif($res['statut'] === 'partielle')
+                                <span class="text-xs px-2 py-1 bg-yellow-500 text-white rounded-full font-bold"><i class="fas fa-adjust mr-1"></i>{{ $res['points'] > 0 ? '+' : '' }}{{ $res['points'] + 0 }} pts (partiel)</span>
                                 @elseif($res['statut'] === 'fausse')
                                 <span class="text-xs px-2 py-1 bg-red-600 text-white rounded-full font-bold"><i class="fas fa-times mr-1"></i>{{ $res['points'] + 0 }} pt</span>
                                 @else
                                 <span class="text-xs px-2 py-1 bg-gray-500 text-white rounded-full font-bold"><i class="fas fa-minus mr-1"></i>Sans réponse</span>
                                 @endif
+                            @endif
+                            @if($question->type === 'qcm_multiple')
+                            <span class="text-xs px-2 py-1 bg-blue-100 text-blue-700 rounded-full font-bold">
+                                <i class="fas fa-check-square mr-1"></i>Choix multiple
+                            </span>
                             @endif
                             <span class="text-xs px-2 py-1 bg-yellow-100 text-yellow-700 rounded-full font-bold">
                                 <i class="fas fa-star mr-1"></i>{{ $question->score + 0 }} pts
@@ -158,9 +172,10 @@
                     <div class="space-y-2">
                         @foreach($question->reponses as $reponse)
                         @php
+                            $multiple = $question->type === 'qcm_multiple';
                             $estChoisie = $estResultat
-                                ? $res['reponse_id'] === $reponse->id
-                                : (string) ($choixPrecedents[$question->id] ?? '') === (string) $reponse->id;
+                                ? in_array($reponse->id, $res['reponse_ids'], true)
+                                : in_array((string) $reponse->id, array_map('strval', (array) ($choixPrecedents[$question->id] ?? [])), true);
                             $style = 'bg-white border-gray-200 hover:border-orange-400';
                             if ($estResultat) {
                                 if ($reponse->est_correcte) {
@@ -173,8 +188,8 @@
                             }
                         @endphp
                         <label class="flex items-center gap-3 p-3 rounded-lg border-2 transition {{ $style }} {{ $estResultat ? '' : 'cursor-pointer' }}">
-                            <input type="radio"
-                                name="reponses[{{ $question->id }}]"
+                            <input type="{{ $multiple ? 'checkbox' : 'radio' }}"
+                                name="reponses[{{ $question->id }}]{{ $multiple ? '[]' : '' }}"
                                 value="{{ $reponse->id }}"
                                 @checked($estChoisie)
                                 @disabled($estResultat)
