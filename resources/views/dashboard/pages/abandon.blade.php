@@ -17,7 +17,10 @@
         : $liste;
 
     // Classes ouvertes uniquement (liste « Choisir » du report)
-    $classesEcole = $parEcole($classes);
+    // → désormais toutes les classes : ouvertes d'abord, puis fermées
+    $classesEcole = $parEcole($classesFiltre)
+        ->sortBy(fn($c) => [($c->is_open && optional($c->promotion)->is_open) ? 0 : 1, $c->nom])
+        ->values();
 
     // Séparer promotions ouvertes et anciennes promotions (toutes les classes)
     $promotionsOuvertes = collect();
@@ -379,7 +382,7 @@
                                             <option value="">Choisir</option>
                                             @foreach ($classesEcole as $classe)
                                                 <option value="{{ $classe->id }}">
-                                                    {{ $classe->nom }}
+                                                    {{ $classe->nom }}{{ ($classe->is_open && optional($classe->promotion)->is_open) ? '' : ' (fermée)' }}
                                                 </option>
                                             @endforeach
                                         </select>

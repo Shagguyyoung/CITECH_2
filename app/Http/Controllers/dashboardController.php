@@ -2706,7 +2706,7 @@ public function abandonAuditeur(Request $request, $id)
         $uuidOriginal    = $auditeur->uuid;
         $centreOriginal  = $auditeur->centre;
         $auditeurData    = $auditeur->toArray();
-        $classeId = $this->resolveOpenClasseId($request->classe_id);
+        $classeId = (int) $request->classe_id; // classe choisie telle quelle (ouverte ou fermée)
         $classe = Classe::with('filiere.ecole')->find($classeId);
         $ecole  = $classe->filiere->ecole;
         // Génération du nouveau matricule
@@ -2764,7 +2764,7 @@ public function abandonAuditeur(Request $request, $id)
             'uuid'              => $uuidOriginal,
         ]);
         \App\Models\Auditeur::$ignoreHooks = false;
-        // Attacher la classe (ouverte uniquement)
+        // Attacher la classe (classe choisie, ouverte ou fermée)
         $newAuditeur->classes()->attach($classeId);
         // Copier les parcours professionnels
         foreach ($auditeur->parcoursProfessionnels as $parcours) {
@@ -2961,8 +2961,8 @@ public function ReinscritAuditeur(Request $request, $id)
         $centreOriginal  = strtoupper($auditeur->centre ?? '');
         // Générer un nouveau mot de passe
         $nouveauMotDePasseClair = $this->genererMotDePasse();
-        // Récupérer la classe OUVERTE et l'école pour générer le nouveau matricule
-        $classeId = $this->resolveOpenClasseId($request->classe_id);
+        // Récupérer la classe choisie (ouverte ou fermée) et l'école pour générer le nouveau matricule
+        $classeId = (int) $request->classe_id; // classe choisie telle quelle (ouverte ou fermée)
         $classe = Classe::with('filiere.ecole')->findOrFail($classeId);
         $ecole  = $classe->filiere->ecole;
         // Génération du nouveau matricule avec préfixe 700 (sans doublon)
@@ -3029,7 +3029,7 @@ public function ReinscritAuditeur(Request $request, $id)
         $auditeurId = $newAuditeur->id_auditeur;
         $ville      = $auditeurData['ville_residence'] ?? null;
         $testId     = \App\Models\Test::latest()->value('id');
-        // Attacher la nouvelle classe (ouverte uniquement)
+        // Attacher la nouvelle classe (classe choisie, ouverte ou fermée)
         $newAuditeur->classes()->attach($classeId, [
             'created_at' => now(),
             'updated_at' => now()
@@ -3387,8 +3387,8 @@ public function specialiteAuditeur(Request $request, $id)
         $centreOriginal  = strtoupper($auditeur->centre ?? '');
         // Générer un nouveau mot de passe
         $nouveauMotDePasseClair = $this->genererMotDePasse();
-        // Récupérer la classe OUVERTE et l'école pour générer le nouveau matricule
-        $classeId = $this->resolveOpenClasseId($request->classe_id);
+        // Récupérer la classe choisie (ouverte ou fermée) et l'école pour générer le nouveau matricule
+        $classeId = (int) $request->classe_id; // classe choisie telle quelle (ouverte ou fermée)
         $classe = Classe::with('filiere.ecole')->findOrFail($classeId);
         $ecole  = $classe->filiere->ecole;
         // Génération du nouveau matricule avec préfixe 700 (sans doublon)
@@ -3455,7 +3455,7 @@ public function specialiteAuditeur(Request $request, $id)
         $auditeurId = $newAuditeur->id_auditeur;
         $ville      = $auditeurData['ville_residence'] ?? null;
         $testId     = \App\Models\Test::latest()->value('id');
-        // Attacher la nouvelle classe (ouverte uniquement)
+        // Attacher la nouvelle classe (classe choisie, ouverte ou fermée)
         $newAuditeur->classes()->attach($classeId, [
             'created_at' => now(),
             'updated_at' => now()
@@ -3666,7 +3666,7 @@ public function reportAuditeur(Request $request, $id)
             $nomAuditeur = $auditeur->nom;
             $prenomsAuditeur = $auditeur->prenoms;
             // Classe ouverte + école
-            $classeId = $this->resolveOpenClasseId($request->classe_id);
+            $classeId = (int) $request->classe_id; // classe choisie telle quelle (même fermée)
             $classe = Classe::with('filiere.ecole')->findOrFail($classeId);
             $ecole  = $classe->filiere->ecole;
             $classeNom = $classe->nom;
@@ -3708,7 +3708,7 @@ public function reportAuditeur(Request $request, $id)
                 'Matricule' => $nouveauMatricule,
                 'etape'     => 1
             ]);
-            // Changement de classe (ouverte uniquement)
+            // Changement de classe (classe choisie, ouverte ou fermée)
             $auditeur->classes()->sync([$classeId]);
             // ?? R�initialiser �ch�ancier
             \App\Models\Echeancier::where('auditeur_id', $auditeur->id_auditeur)
@@ -5749,10 +5749,10 @@ public function refuserVersement(Request $request, $id)
     public function getClasses($filiereId)
     {
         $classes = Classe::where('filiere_id', $filiereId)
-            ->with(['promotion:id,nom'])
+            ->with(['promotion:id,nom,is_open'])
             ->orderBy('niveau')
             ->orderBy('nom')
-            ->get(['id', 'nom', 'niveau', 'promotion_id']);
+            ->get(['id', 'nom', 'niveau', 'promotion_id', 'is_open']);
         return response()->json($classes);
     }
     /**
@@ -5950,12 +5950,12 @@ public function refuserVersement(Request $request, $id)
     private function importRecrutement($row, $classeId, $lineNumber)
     {
         try {
-            // Vérifier que la classe cible est ouverte
-            $classe = Classe::with('promotion')->find($classeId);
-            if (!$classe || !$classe->is_open || !optional($classe->promotion)->is_open) {
+            // La classe peut être ouverte ou fermée (ou sa promotion) : elle doit seulement exister
+            $classe = Classe::find($classeId);
+            if (!$classe) {
                 return [
                     'status'  => 'error',
-                    'message' => "La classe sélectionnée n'est pas ouverte (classe ou promotion fermée)."
+                    'message' => "La classe sélectionnée est introuvable."
                 ];
             }
             // Mapping des colonnes avec nettoyage
@@ -6003,7 +6003,7 @@ public function refuserVersement(Request $request, $id)
                 'prenoms' => $prenoms
             ]);
             // Liaison à la classe
-            $auditeur->classes()->syncWithoutDetaching([$this->resolveOpenClasseId($classeId)]);
+            $auditeur->classes()->syncWithoutDetaching([(int) $classe->id]);
             // Créer le recrutement
             Recrutement::firstOrCreate(
                 ['auditeur_id' => $auditeur->id_auditeur],
@@ -6045,12 +6045,12 @@ public function refuserVersement(Request $request, $id)
    private function importVersement($row, $classeId, $lineNumber)
 {
     try {
-        // Vérifier que la classe cible est ouverte
-        $classe = Classe::with('promotion')->find($classeId);
-        if (!$classe || !$classe->is_open || !optional($classe->promotion)->is_open) {
+        // La classe peut être ouverte ou fermée (ou sa promotion) : elle doit seulement exister
+        $classe = Classe::find($classeId);
+        if (!$classe) {
             return [
                 'status'  => 'error',
-                'message' => "La classe sélectionnée n'est pas ouverte (classe ou promotion fermée)."
+                'message' => "La classe sélectionnée est introuvable."
             ];
         }
         // Mapping des colonnes avec nettoyage
@@ -6091,7 +6091,7 @@ public function refuserVersement(Request $request, $id)
         Log::info("Ligne $lineNumber - Nouvel auditeur créé", ['matricule' => $matricule]);
         $auditeurId = $auditeur->id_auditeur;
         // Liaison à la classe
-        $auditeur->classes()->syncWithoutDetaching([$this->resolveOpenClasseId($classeId)]);
+        $auditeur->classes()->syncWithoutDetaching([(int) $classe->id]);
         // Recrutement
         Recrutement::updateOrCreate(
             ['auditeur_id' => $auditeurId],
@@ -6180,12 +6180,13 @@ public function refuserVersement(Request $request, $id)
 private function importReport($row, $classeId, $lineNumber)
 {
     try {
-        // Vérifier que la classe cible est ouverte
-        $classe = Classe::with('promotion')->find($classeId);
-        if (!$classe || !$classe->is_open || !optional($classe->promotion)->is_open) {
+        // Les reports concernent souvent d'anciennes promotions :
+        // la classe peut être fermée (ou sa promotion), elle doit seulement exister
+        $classe = Classe::find($classeId);
+        if (!$classe) {
             return [
                 'status'  => 'error',
-                'message' => "La classe sélectionnée n'est pas ouverte (classe ou promotion fermée)."
+                'message' => "La classe sélectionnée est introuvable."
             ];
         }
         // Mapping des colonnes avec nettoyage
@@ -6206,7 +6207,7 @@ private function importReport($row, $classeId, $lineNumber)
         // Vérifier si l'auditeur existe déjà
         $auditeur = Auditeur::where('Matricule', $matricule)->first();
         if ($auditeur) {
-            Log::info("Ligne $lineNumber - Auditeur existant, traitement forcé", ['matricule' => $matricule]);
+            Log::info("Ligne $lineNumber - Auditeur existant, traitement forcé (report)", ['matricule' => $matricule]);
         } else {
             // Créer le nouvel auditeur
             $auditeur = Auditeur::create([
@@ -6224,8 +6225,8 @@ private function importReport($row, $classeId, $lineNumber)
             Log::info("Ligne $lineNumber - Nouvel auditeur créé", ['matricule' => $matricule]);
         }
         $auditeurId = $auditeur->id_auditeur;
-        // Liaison à la classe
-        $auditeur->classes()->syncWithoutDetaching([$this->resolveOpenClasseId($classeId)]);
+        // Liaison à la classe choisie, telle quelle (même fermée)
+        $auditeur->classes()->syncWithoutDetaching([(int) $classe->id]);
         // Recrutement
         Recrutement::updateOrCreate(
             ['auditeur_id' => $auditeurId],
@@ -6281,7 +6282,7 @@ private function importReport($row, $classeId, $lineNumber)
         );
         // Échéancier
         $montant_total = $this->calculateMontantFromMatricule($matricule);
-        Echeancier::firstOrCreate(
+        $echeancier = Echeancier::firstOrCreate(
             ['auditeur_id' => $auditeurId],
             [
                 'montant_total' => $montant_total,
@@ -6292,6 +6293,10 @@ private function importReport($row, $classeId, $lineNumber)
                 'Etat'          => 2,
             ]
         );
+        // Un échéancier existant doit aussi passer en Report
+        if ((int) $echeancier->Etat !== 2) {
+            $echeancier->update(['Etat' => 2]);
+        }
         Log::info("Ligne $lineNumber - Import report réussi", [
             'matricule'     => $matricule,
             'montant_total' => $montant_total

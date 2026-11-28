@@ -536,7 +536,7 @@ document.addEventListener('DOMContentLoaded', function () {
                                 <input type="radio" name="classe_selection" value="${classe.id}"
                                        class="w-3.5 h-3.5 text-blue-600 focus:ring-blue-500 border-gray-300 rounded-full classe-radio">
                             </td>
-                            <td class="px-4 py-3 whitespace-nowrap text-sm font-bold text-gray-800">${classe.nom || 'N/A'}</td>
+                            <td class="px-4 py-3 whitespace-nowrap text-sm font-bold text-gray-800">${classe.nom || 'N/A'}${(classe.is_open && classe.promotion?.is_open) ? '' : ' <span class="ml-1 px-1.5 py-0.5 rounded bg-gray-200 text-gray-600 text-[10px] font-medium">Fermée</span>'}</td>
                             <td class="px-4 py-3 whitespace-nowrap text-xs text-gray-600">Niveau ${classe.niveau || 'N/A'}</td>
                             <td class="px-4 py-3 whitespace-nowrap text-xs text-gray-600">${classe.promotion?.nom || 'N/A'}</td>
                         `;
