@@ -61,7 +61,15 @@ jobs:
           php artisan key:generate --force --no-interaction
           php artisan route:list --no-interaction > /dev/null
           echo "OK : $(php artisan route:list --json | php -r 'echo count(json_decode(stream_get_contents(STDIN)));') routes chargées"
+
+      - name: Préparer la page de maintenance
+        run: |
+          # Génère storage/framework/down + maintenance.php (page 503 pré-rendue, sans base de données)
+          php artisan down --render="errors::503" --retry=60 --no-interaction
+          mkdir -p "$RUNNER_TEMP/maintenance"
+          mv storage/framework/down storage/framework/maintenance.php "$RUNNER_TEMP/maintenance/"
           rm -f .env
+          rm -rf storage/framework/views/*.php
 
       - name: Installer Node
         uses: actions/setup-node@v4
@@ -73,6 +81,23 @@ jobs:
         run: |
           npm ci
           npm run build
+
+      - name: Activer le mode maintenance (FTP)
+        id: maintenance_on
+        env:
+          FTP_HOST: ${{ secrets.FTP_SERVER }}
+          FTP_USER: ${{ secrets.FTP_USERNAME }}
+          FTP_PASS: ${{ secrets.FTP_PASSWORD }}
+          FTP_DIR: ${{ secrets.FTP_SERVER_DIR }}
+        run: |
+          D="${FTP_DIR%/}/"
+          case "$D" in /*) BASE="ftp://$FTP_HOST/%2F${D#/}" ;; *) BASE="ftp://$FTP_HOST/$D" ;; esac
+          # "down" d'abord : maintenance.php ne fait rien tant que "down" n'existe pas
+          for f in down maintenance.php; do
+            curl -sS --fail --ftp-create-dirs --user "$FTP_USER:$FTP_PASS" \
+              -T "$RUNNER_TEMP/maintenance/$f" "${BASE}storage/framework/$f"
+          done
+          echo "Site en maintenance"
 
       - name: Envoi FTP
         uses: SamKirkland/FTP-Deploy-Action@v4.3.5
@@ -97,6 +122,8 @@ jobs:
             storage/framework/cache/**
             storage/framework/sessions/**
             storage/framework/views/**
+            storage/framework/down
+            storage/framework/maintenance.php
             public/storage
             public/hot
 
@@ -116,3 +143,19 @@ jobs:
             php artisan optimize:clear
             php artisan optimize
             php artisan up
+
+      # Toujours exécutée (même si l'envoi a échoué) pour que le site ne reste pas bloqué en maintenance
+      - name: Désactiver le mode maintenance (FTP)
+        if: always() && steps.maintenance_on.outcome != 'skipped'
+        env:
+          FTP_HOST: ${{ secrets.FTP_SERVER }}
+          FTP_USER: ${{ secrets.FTP_USERNAME }}
+          FTP_PASS: ${{ secrets.FTP_PASSWORD }}
+          FTP_DIR: ${{ secrets.FTP_SERVER_DIR }}
+        run: |
+          D="${FTP_DIR%/}/"
+          # "*" devant la commande : ignorer l'erreur si le fichier n'existe déjà plus
+          curl -sS --user "$FTP_USER:$FTP_PASS" -o /dev/null "ftp://$FTP_HOST/" \
+            -Q "*DELE ${D}storage/framework/maintenance.php" \
+            -Q "*DELE ${D}storage/framework/down"
+          echo "Site de nouveau en ligne"
