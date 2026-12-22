@@ -69,6 +69,9 @@
                 </h1>
             </div>
 
+
+            
+
             <!-- Formulaire flottant -->
             <div class="bg-white rounded-2xl shadow-2xl p-4 sm:p-6 w-full max-w-sm lg:-mb-48 z-20 relative flex-shrink-0 self-end">
 

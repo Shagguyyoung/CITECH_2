@@ -1824,10 +1824,11 @@ public function recrutement(Request $request)
             $query->whereRaw('1 = 0');
         }
     } else {
-        // Vérifier que la classe demandée est bien ouverte
-        $classeDemandee = $classesPromoOuverte->firstWhere('id', (int) $classeId);
+        // Classe choisie dans la liste : ouverte OU fermée (anciennes promotions, classes sans promotion),
+        // tant qu'elle appartient à l'école sélectionnée
+        $classeDemandee = $classesEcole->firstWhere('id', (int) $classeId);
         if (!$classeDemandee) {
-            $query->whereRaw('1 = 0'); // classe fermée → rien
+            $query->whereRaw('1 = 0'); // classe inconnue ou d'une autre école → rien
         } else {
             $query->whereHas('classes', function ($q) use ($classeId) {
                 $q->where('classes.id', $classeId);

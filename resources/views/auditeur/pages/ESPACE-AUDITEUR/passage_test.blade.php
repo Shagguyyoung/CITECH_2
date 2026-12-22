@@ -106,7 +106,7 @@
                 <h2 class="text-3xl font-bold text-gray-800 mb-4">Prêt à commencer?</h2>
                 <p class="text-gray-600 mb-6">
                     Durée du test: <strong>{{ $test->duree_minutes }} minutes</strong>
-                    <br>Nombre de questions: <strong x-text="totalQuestions"></strong>
+    
                 </p>
 
                 <div class="mb-8 p-6 bg-red-50 border-2 border-red-200 rounded-xl max-w-2xl mx-auto">
