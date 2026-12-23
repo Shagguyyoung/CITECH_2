@@ -44,7 +44,7 @@
                 <div>
 <img
     class="w-20 h-20 sm:w-28 sm:h-28 md:w-32 md:h-32"
-    src="{{ asset('assets/upload/img/logo-new.png') }}"
+    src="{{ asset('assets/upload/img/event2.jpeg') }}"
     alt="Logo"
 >                </div>
             </a>
