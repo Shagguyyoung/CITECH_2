@@ -34,7 +34,7 @@
 @endif
 
 <!-- Wrapper unique avec l'image de fond -->
-<div class="bg-[url('{{ asset('assets/upload/img/event2.jpeg') }}')] bg-no-repeat bg-cover min-h-96 shadow-var relative">
+<div class="bg-[url('{{ asset('assets/upload/img/free-event-listing-sites.jpg') }}')] bg-no-repeat bg-cover min-h-96 shadow-var relative">
     <!-- Overlay blanc flou sur tout le haut -->
     <div class="absolute inset-0 bg-white/40 backdrop-blur-sm pointer-events-none z-0"></div>
 
